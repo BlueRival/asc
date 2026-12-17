@@ -1,0 +1,264 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // The built-in plugins the linter turns on by itself, and "import" for import cycles.
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  // The rules of our own, for what the linter has no rule for.
+  "jsPlugins": ["./lint/rules.mts"],
+  "categories": { "correctness": "error", "suspicious": "error" },
+  // typeAware: the rules that read the types of the code run too. They need the package
+  // oxlint-tsgolint.
+  "options": {
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error",
+    "typeAware": true
+  },
+  "rules": {
+    "curly": "error",
+    "default-case": "error",
+    "eqeqeq": "error",
+    "getter-return": ["error", { "allowImplicit": false }],
+    "guard-for-in": "error",
+    "new-cap": ["error", { "newIsCap": true }],
+    "no-eq-null": "error",
+    "no-extend-native": "error",
+    "no-loop-func": "error",
+    "no-new": "error",
+    "no-return-assign": "error",
+    "no-throw-literal": "error",
+    "no-unused-expressions": "error",
+    "no-useless-return": "error",
+    "no-var": "error",
+    "vars-on-top": "error",
+    "import/no-cycle": "error",
+    // `record.name`, not `record['name']`. Brackets stay for a name that the type does not
+    // declare, because the compiler wants them there.
+    "typescript/dot-notation": [
+      "error",
+      { "allowIndexSignaturePropertyAccess": true }
+    ],
+    "asc/camelcase": "error",
+    "asc/no-recursion": "error",
+    "asc/strict": "error",
+    // Nothing switches the type check off for a value. `as const` only narrows, and passes.
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/consistent-type-assertions": [
+      "error",
+      { "assertionStyle": "never" }
+    ],
+    "typescript/ban-ts-comment": "error",
+    "asc/no-unknown": "error"
+  },
+  "overrides": [
+    {
+      // TypeScript files: every rule that reads types is on. The categories above turn some
+      // of them on. These are the others, and the ones that have a setting. Each setting is
+      // the strictest one, except where a line says why not.
+      // Two rules stay off, because each asks for what another rule forbids:
+      //   use-unknown-in-catch-callback-variable asks for the type `unknown`.
+      //   non-nullable-type-assertion-style asks for `!`.
+      "files": ["**/*.ts", "**/*.mts", "**/*.cts"],
+      "rules": {
+        "typescript/consistent-type-exports": "error",
+        "typescript/no-base-to-string": ["error", { "checkUnknown": true }],
+        "typescript/no-confusing-void-expression": "error",
+        "typescript/no-deprecated": "error",
+        // `void` in front of a promise says that nothing waits for it. Its failure then
+        // reaches the handler for uncaught exceptions.
+        "typescript/no-floating-promises": [
+          "error",
+          { "checkThenables": true }
+        ],
+        "typescript/no-meaningless-void-operator": [
+          "error",
+          { "checkNever": true }
+        ],
+        "typescript/no-misused-promises": "error",
+        "typescript/no-mixed-enums": "error",
+        "typescript/no-unnecessary-condition": [
+          "error",
+          {
+            "allowConstantLoopConditions": "never",
+            "checkTypePredicates": true
+          }
+        ],
+        "typescript/no-unnecessary-qualifier": "error",
+        "typescript/no-unnecessary-type-assertion": [
+          "error",
+          { "checkLiteralConstAssertions": true }
+        ],
+        "typescript/no-unsafe-argument": "error",
+        "typescript/no-unsafe-assignment": "error",
+        "typescript/no-unsafe-call": "error",
+        "typescript/no-unsafe-member-access": "error",
+        "typescript/no-unsafe-return": "error",
+        // A value that was caught may be thrown again as it is.
+        "typescript/only-throw-error": [
+          "error",
+          { "allowThrowingAny": false, "allowThrowingUnknown": false }
+        ],
+        "typescript/prefer-find": "error",
+        "typescript/prefer-includes": "error",
+        "typescript/prefer-nullish-coalescing": [
+          "error",
+          { "ignoreConditionalTests": false }
+        ],
+        "typescript/prefer-optional-chain": "error",
+        "typescript/prefer-promise-reject-errors": "error",
+        "typescript/prefer-readonly": "error",
+        // A parameter type that this code writes out lets nothing of the value be changed.
+        // A method counts as fixed. The Error of the language and the syntax node of the
+        // linter are types of others, and not ours to change. ContractError is an Error: it
+        // adds nothing that can be changed.
+        "typescript/prefer-readonly-parameter-types": [
+          "error",
+          {
+            "allow": [
+              { "from": "lib", "name": ["Error"] },
+              {
+                "from": "file",
+                "name": ["ContractError"],
+                "path": "src/contract.ts"
+              },
+              {
+                "from": "file",
+                "name": ["ClusterWorkerLike"],
+                "path": "src/system.ts"
+              },
+              { "from": "package", "name": ["Ranged"], "package": "oxlint" }
+            ],
+            "ignoreInferredTypes": true,
+            "treatMethodsAsReadonly": true
+          }
+        ],
+        "typescript/prefer-reduce-type-parameter": "error",
+        "typescript/prefer-regexp-exec": "error",
+        "typescript/prefer-return-this-type": "error",
+        "typescript/prefer-string-starts-ends-with": "error",
+        "typescript/promise-function-async": ["error", { "allowAny": false }],
+        "typescript/related-getter-setter-pairs": "error",
+        "typescript/require-array-sort-compare": [
+          "error",
+          { "ignoreStringArrays": false }
+        ],
+        "typescript/require-await": "error",
+        "typescript/restrict-plus-operands": [
+          "error",
+          {
+            "allowAny": false,
+            "allowBoolean": false,
+            "allowNullish": false,
+            "allowNumberAndString": false,
+            "allowRegExp": false
+          }
+        ],
+        "typescript/restrict-template-expressions": [
+          "error",
+          {
+            "allowAny": false,
+            "allowBoolean": false,
+            "allowNever": false,
+            "allowNullish": false,
+            "allowNumber": false,
+            "allowRegExp": false
+          }
+        ],
+        "typescript/return-await": ["error", "always"],
+        // A condition is a boolean, never a value that only counts as true or false.
+        "typescript/strict-boolean-expressions": [
+          "error",
+          {
+            "allowNullableObject": false,
+            "allowNumber": false,
+            "allowString": false
+          }
+        ],
+        "typescript/strict-void-return": "error",
+        // Every switch has a default, by the rule "default-case" above.
+        "typescript/switch-exhaustiveness-check": [
+          "error",
+          { "requireDefaultForNonUnion": true }
+        ]
+      }
+    },
+    {
+      // How large and how branched a unit may be: of the library, of a lint rule, of a
+      // script, and of the script that does the real runs. Not of a test.
+      "files": [
+        "src/**",
+        "lint/**",
+        "bin/**",
+        ".github/scripts/**",
+        "test/real/*.mts"
+      ],
+      "excludeFiles": ["test/real/*.test.mts"],
+      "rules": {
+        "complexity": ["error", { "max": 8 }],
+        "asc/cognitive-complexity": "error",
+        "max-depth": ["error", 3],
+        "max-lines": [
+          "error",
+          { "max": 500, "skipBlankLines": true, "skipComments": true }
+        ],
+        "max-lines-per-function": [
+          "error",
+          { "max": 30, "skipBlankLines": true, "skipComments": true }
+        ],
+        "max-nested-callbacks": ["error", 2],
+        "max-params": ["error", 3],
+        "max-statements": ["error", 15]
+      }
+    },
+    {
+      // What the library and a lint rule may not read: the environment, the clock and random
+      // numbers are passed in.
+      "files": ["src/**", "lint/**"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "process",
+            "property": "env",
+            "message": "Pass the value in."
+          },
+          {
+            "object": "Date",
+            "property": "now",
+            "message": "Pass the clock in."
+          },
+          {
+            "object": "Math",
+            "property": "random",
+            "message": "Pass the random source in."
+          }
+        ]
+      }
+    },
+    {
+      // The assertions of node:assert are typed as checks of a type. A test that compares
+      // two values of one type would be reported as a check that is not needed.
+      "files": ["test/**/*.ts", "test/**/*.mts"],
+      "rules": {
+        "typescript/no-unnecessary-condition": [
+          "error",
+          {
+            "allowConstantLoopConditions": "never",
+            "checkTypePredicates": false
+          }
+        ]
+      }
+    },
+    {
+      // In a TypeScript file undefined is how a value that is absent is written.
+      "files": ["**/*.js"],
+      "rules": { "no-undefined": "error" }
+    },
+    {
+      // These files import the package the way a user of it does, by its default export.
+      // Their types come from the built package, so "npm run lint" builds it first.
+      "files": ["test/consumer/**"],
+      "rules": { "import/no-named-as-default": "off" }
+    }
+  ],
+  "ignorePatterns": ["coverage", "dist", ".real"]
+}

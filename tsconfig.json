@@ -1,0 +1,44 @@
+{
+  // Checks the types of the library and of its tests. Writes no files: tsconfig.build.json does.
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "es2023",
+    "lib": ["es2023"],
+    // No "type" in package.json, so node20 makes CommonJS: require() of the package then works
+    // on every Node.js 22 release, and import works too.
+    "module": "node20",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "isolatedModules": true,
+    // Node.js runs the scripts and their tests as they are, so they import each other by
+    // the names of their files, which end in .mts.
+    "allowImportingTsExtensions": true,
+    "forceConsistentCasingInFileNames": true,
+    // Off: it forbids import and export statements in a file that becomes CommonJS.
+    "verbatimModuleSyntax": false,
+    // On: only the types of our own code are checked, not those inside the packages we use.
+    "skipLibCheck": true
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.mts",
+    "test/**/*.ts",
+    "test/lint/**/*.mts",
+    "lint/**/*.mts",
+    "bin/**/*.mts",
+    ".github/scripts/**/*.mts",
+    "test/release/**/*.mts",
+    "test/real/**/*.mts",
+    "vitest.config.mts"
+  ]
+}

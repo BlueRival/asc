@@ -1,0 +1,85 @@
+name: Main
+
+# When main moves, its version is tagged, which starts the release, and every open pull
+# request is rebuilt on the new tip. See "Releases" in README.md.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    name: Tag the version
+    runs-on: ubuntu-latest
+    steps:
+      # A tag made with the token of the workflow itself would not start the release
+      # workflow. The bot's token does.
+      - name: Bot token
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if existing="$(gh api "repos/$REPO/git/ref/tags/$tag" --jq .object.sha 2>/dev/null)"; then
+            if [ "$existing" = "$SHA" ]; then
+              echo "$tag already points at this commit."
+              exit 0
+            fi
+            # Every change raises the version, so this means a change reached main without
+            # the rules. It must not be released under a number that is already taken.
+            echo "::error::$tag exists on another commit; this commit did not raise the version."
+            exit 1
+          fi
+          gh api "repos/$REPO/git/refs" -f "ref=refs/tags/$tag" -f "sha=$SHA" --silent
+          echo "Tagged $SHA as $tag."
+
+  rebuild:
+    name: Rebuild open pull requests
+    runs-on: ubuntu-latest
+    # Two pushes to main close together would rebuild the same branches at once, and the
+    # second push of a branch would fail on the first one's. One rebuild runs at a time. A
+    # waiting run that a newer one replaces is not needed: the newer run uses the newer tip.
+    concurrency:
+      group: main-moved-rebuild
+      cancel-in-progress: false
+    steps:
+      - name: Bot token
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ steps.bot.outputs.token }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The latest LTS version of Node.js.
+          node-version-file: .nvmrc
+      # The scripts check what they read with zod, the one package the library itself
+      # needs. No development package is installed, and no script of a package runs.
+      - name: Install what the scripts need
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Rebuild every open pull request on the new tip
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT_NAME: ${{ steps.bot.outputs.app-slug }}[bot]
+          REPO: ${{ github.repository }}
+          BASE_BRANCH: ${{ github.ref_name }}
+        run: |
+          bot_id="$(gh api "/users/$BOT_NAME" --jq .id)"
+          export BOT_EMAIL="$bot_id+$BOT_NAME@users.noreply.github.com"
+          node .github/scripts/rebuild-open-pull-requests.mts "$REPO" "$BASE_BRANCH"

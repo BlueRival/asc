@@ -1,0 +1,7 @@
+{
+  // Checks the types of the built package as a user of it sees them: the files here load
+  // asc by its name, once with require (.cts) and once with import (.mts).
+  // Needs `npm run build` first.
+  "extends": "../../tsconfig.json",
+  "include": ["./*.cts", "./*.mts"]
+}

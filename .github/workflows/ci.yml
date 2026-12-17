@@ -1,0 +1,154 @@
+name: CI
+
+# On every pull request. ASC is worked on with the latest LTS version of Node.js, which
+# .nvmrc names: lint, the type check and the build run on that version only. The tests run
+# on that version, on each older version that Node.js still supports, and on the oldest
+# version of each line that package.json allows, on Linux and on macOS (Apple silicon and Intel).
+#
+# From the day a newer LTS version exists than the one .nvmrc names, the Pack job of the
+# real runs fails, and every real run with it. To move to the new version:
+#   1. Set .nvmrc to it.
+#   2. Add it to the list of versions here and in real.yml, and move "latest_lts" to it.
+#   3. In the rule set of the main branch on GitHub, add its two checks to the required
+#      checks: "Test (Node <version>)" and "Real run / Node <version>".
+on:
+  pull_request:
+  # Also by hand, for a branch that has no pull request.
+  workflow_dispatch:
+
+# A new push to a pull request cancels the run of the commit it replaces: only the newest
+# commit can be merged, and the old run would hold macOS runners that the others wait for.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # A pull request of this repository whose package version is still the one of its target
+  # branch gets a commit from the release bot that sets the version (see rules.yml), and only
+  # that commit can be merged. CI does not run on the commit it replaces: a run that started
+  # would be cancelled, and GitHub takes minutes to cancel a job still waiting for a runner,
+  # while the run of the new commit waits behind it.
+  gate:
+    name: Commit to test
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - name: Decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          version() {
+            gh api "repos/$REPO/contents/package.json?ref=$1" --jq .content | base64 -d | jq -r .version
+          }
+          if [ "$SAME_REPO" = true ] && [ "$(version "$HEAD_SHA")" = "$(version "$BASE_SHA")" ]; then
+            echo "The release bot replaces this commit with one that sets the version: nothing to test."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    # The jobs on Linux keep their names without the system: the rule set of the main branch
+    # requires them by those names.
+    name: Test (${{ matrix.system }}Node ${{ matrix.node }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS on Apple silicon (macos-latest) and on Intel (macos-15-intel), as GitHub
+        # hosts both for public repositories.
+        runner: [ubuntu-latest, macos-latest, macos-15-intel]
+        # 22.18.0: the oldest version package.json allows, so that claim is tested. The
+        # real runs test the library on 24.0.0. The tests here also run the development
+        # scripts, and Node.js before 24.3.0 prints a warning when it runs a TypeScript
+        # file, which the tests of those scripts count as a fault. So the 24 line is tested
+        # here from 24.3.0.
+        node: ['22.18.0', 22, '24.3.0', 24, 26]
+        include:
+          - runner: ubuntu-latest
+            system: ''
+          - runner: macos-latest
+            system: 'macOS arm64, '
+          - runner: macos-15-intel
+            system: 'macOS Intel, '
+          - runner: ubuntu-latest
+            node: 26
+            latest_lts: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      # The steps marked "if" are the work on ASC itself, so they run on the latest LTS
+      # version only. The older versions only prove that ASC runs on them.
+      - name: .nvmrc names this version
+        if: matrix.latest_lts
+        env:
+          NODE: ${{ matrix.node }}
+        run: test "$(cat .nvmrc)" = "$NODE"
+      - if: matrix.latest_lts
+        run: npm run lint
+      - if: matrix.latest_lts
+        run: npm run typecheck
+      - run: npm test
+      # Builds the package, then checks its types as a user of the package sees them.
+      - if: matrix.latest_lts
+        run: npm run typecheck:package
+
+  real:
+    name: Real run
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    uses: ./.github/workflows/real.yml
+
+  # The test time ratchet: how long this run took against the limit of .github/test-time.json,
+  # in the summary of the run. Over the limit is a warning, never a failure.
+  time:
+    name: Test time
+    needs: [gate, test, real]
+    if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the times of the jobs of this run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # The script checks what it reads with zod, the one package the library itself needs.
+      - name: Install what the script needs
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        # A failed call to the GitHub API leaves the run unmeasured: a warning, never a failure.
+        run: |
+          if ! FOUND="$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --paginate \
+            --jq '.jobs[] | select(.completed_at != null) | {name, createdAt: .created_at, startedAt: .started_at, completedAt: .completed_at}')"; then
+            echo "::warning::Test time not measured: the GitHub API did not return the jobs of this run."
+            exit 0
+          fi
+          JOBS="$(printf '%s' "$FOUND" | jq -sc .)"
+          export JOBS
+          node .github/scripts/test-time.mts

@@ -250,7 +250,7 @@
     },
     {
       // In a TypeScript file undefined is how a value that is absent is written.
-      "files": ["**/*.js"],
+      "files": ["**/*.js", "**/*.cjs", "**/*.mjs"],
       "rules": { "no-undefined": "error" }
     },
     {

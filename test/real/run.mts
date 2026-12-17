@@ -1,0 +1,84 @@
+// Runs a built asc package for real and checks what it does.
+//
+//   node test/real/run.mts <package folder>
+//
+// <package folder> is the folder of a built asc package: `.` after `npm run build`, or the
+// folder that a packed asc was installed into (see install-package.sh).
+//
+// It runs app.cjs, which loads the package with require, and app.mjs, which loads it with
+// import, each in its own Node.js process. Both run the checks of scenario.cjs. Each process
+// must print its line, write nothing to stderr, and exit by itself with code 0 within
+// HANG_LIMIT_MS, while a value is still in the memory of ASC for an hour: so the timers of
+// ASC do not keep a process running. Exits with 1 when any run differs.
+
+import { execFile } from 'node:child_process';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Far longer than a run takes, far shorter than the hour of the value in memory.
+const HANG_LIMIT_MS = 30_000;
+
+interface Run {
+  readonly app: string;
+  readonly expected: string;
+}
+
+const RUNS: readonly Run[] = [
+  { app: 'app.cjs', expected: 'require ok\n' },
+  { app: 'app.mjs', expected: 'import ok\n' },
+];
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+
+interface Outcome {
+  readonly stdout: string;
+  readonly stderr: string;
+  /** Why the process failed, or ran past HANG_LIMIT_MS. Empty when it exited with code 0. */
+  readonly failure: string;
+}
+
+// Runs a Node.js file to its end.
+async function run(file: string, folder: string): Promise<Outcome> {
+  return await new Promise(done => {
+    execFile(
+      process.execPath,
+      [file, folder],
+      { timeout: HANG_LIMIT_MS, killSignal: 'SIGKILL' },
+      (error, stdout, stderr) => {
+        done({ stdout, stderr, failure: error === null ? '' : error.message });
+      },
+    );
+  });
+}
+
+async function check(folder: string, { app, expected }: Run): Promise<string> {
+  const { stdout, stderr, failure } = await run(resolve(here, app), folder);
+  if (failure !== '') {
+    return `${app}: failed, or did not exit within ${String(HANG_LIMIT_MS)} ms: ${failure}`;
+  }
+  if (stdout !== expected || stderr !== '') {
+    return `${app}: printed ${JSON.stringify(stdout)} and wrote ${JSON.stringify(stderr)} to stderr`;
+  }
+  return '';
+}
+
+async function main(): Promise<void> {
+  const folder = process.argv[2];
+  if (folder === undefined) {
+    throw new Error('Usage: node test/real/run.mts <package folder>');
+  }
+  const faults = await Promise.all(
+    RUNS.map(async each => await check(resolve(folder), each)),
+  );
+  const found = faults.filter(fault => fault !== '');
+  for (const fault of found) {
+    console.error(fault);
+  }
+  if (found.length > 0) {
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`Real runs passed: ${RUNS.map(each => each.app).join(', ')}`);
+}
+
+await main();

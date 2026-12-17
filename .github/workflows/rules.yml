@@ -1,0 +1,135 @@
+name: Rules
+
+# Every pull request states the scope of its change in its description, and the release
+# bot sets the version in the branch from it, then approves and merges it once the required
+# checks pass. See "Releases" in README.md.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    name: Change scope
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ steps.read.outputs.scope }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The latest LTS version of Node.js.
+          node-version-file: .nvmrc
+      # The scripts check what they read with zod, the one package the library itself
+      # needs. No development package is installed, and no script of a package runs.
+      - name: Install what the scripts need
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Read change_scope from the description
+        id: read
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          # A dependency bot cannot fill in the field. Its updates count as revisions.
+          DEFAULT_SCOPE: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 'revision' || '' }}
+        run: |
+          scope="$(node .github/scripts/change-scope.mts)"
+          echo "change_scope: $scope"
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+
+  version:
+    name: Version
+    needs: scope
+    runs-on: ubuntu-latest
+    outputs:
+      held: ${{ steps.hold.outputs.held }}
+    env:
+      SCOPE: ${{ needs.scope.outputs.scope }}
+      BASE_REF: target/${{ github.event.pull_request.base.ref }}
+    steps:
+      # A commit pushed with the token of the workflow itself would not start the checks of
+      # the pull request again. The bot's token does. A fork gets no bot.
+      - name: Bot token
+        id: bot
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+      - name: Pull request branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+          token: ${{ steps.bot.outputs.token || github.token }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The latest LTS version of Node.js.
+          node-version-file: .nvmrc
+      # The scripts check what they read with zod, the one package the library itself
+      # needs. No development package is installed, and no script of a package runs.
+      - name: Install what the scripts need
+        run: npm ci --omit=dev --ignore-scripts
+      # The version counts from the package version and the release tags of the target
+      # branch, so the tags come with it.
+      - name: Target branch
+        env:
+          BASE_REPO: ${{ github.server_url }}/${{ github.repository }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+        run: git fetch --tags "$BASE_REPO" "+refs/heads/$BASE_BRANCH:refs/remotes/target/$BASE_BRANCH"
+      - name: Set the version in the branch
+        if: steps.bot.outputs.token
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT_NAME: ${{ steps.bot.outputs.app-slug }}[bot]
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          bot_id="$(gh api "/users/$BOT_NAME" --jq .id)"
+          export BOT_EMAIL="$bot_id+$BOT_NAME@users.noreply.github.com"
+          result="$(node .github/scripts/set-version.mts "$SCOPE")"
+          echo "$result"
+          case "$result" in
+            *"(committed)")
+              # This push starts the checks again on the commit that will be merged.
+              git push origin "HEAD:refs/heads/$HEAD_BRANCH"
+              ;;
+          esac
+      # A dependency update needs no person, except a major update of a runtime dependency.
+      # Users of the package install those, so such an update can break them while the
+      # tests here still pass. It waits for a maintainer, and is not merged by itself.
+      - name: Hold a major update of a runtime dependency
+        id: hold
+        if: steps.bot.outputs.token && github.event.pull_request.user.login == 'dependabot[bot]'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.html_url }}
+        # One command a line, so that a failing one fails the step.
+        run: |
+          held="$(node .github/scripts/major-runtime-updates.mts)"
+          echo "held=$held" >> "$GITHUB_OUTPUT"
+          if [ -n "$held" ]; then
+            echo "::notice::Not merged automatically: this is a major update of $held."
+            gh pr merge --disable-auto "$PULL_REQUEST"
+          fi
+      # The bot cannot push to a fork. There the author sets the version, and this checks it.
+      - name: Check the version of a fork
+        if: ${{ !steps.bot.outputs.token }}
+        run: node .github/scripts/set-version.mts --check "$SCOPE"
+
+  # The bot approves and merges every pull request from a branch of this repository: only a
+  # maintainer can push one. A draft waits until it is marked ready.
+  merge:
+    name: Merge
+    needs: version
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
+      needs.version.outputs.held == ''
+    uses: ./.github/workflows/merge.yml
+    with:
+      pull_request: ${{ github.event.pull_request.number }}
+    secrets:
+      RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}

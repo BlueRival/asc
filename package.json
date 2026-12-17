@@ -1,43 +1,72 @@
 {
   "name": "asc",
-  "description": "A middleware layer between a service and a client. The service could be an in-process library, a file, an external web service, anything. Any time the results from a resource call can be cached, you can use ASC as a proxy to that resource.",
-  "version": "2.1.5",
+  "description": "A tiered cache in front of any slow or costly lookup. It checks each cache layer in order, fills the faster layers from the slower ones, and makes one lookup for many parallel requests of the same key.",
+  "version": "3.0.0",
   "author": "Anthony Hildoer <anthony@bluerival.com>",
+  "homepage": "https://bluerival.com/oss/asc",
   "repository": {
     "type": "git",
-    "url": "git://github.com/bluerival/asc.git"
+    "url": "git+https://github.com/BlueRival/asc.git"
   },
-  "types": "types/index.d.ts",
+  "bugs": {
+    "url": "https://github.com/BlueRival/asc/issues"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
-    "test-watch": "node ./node_modules/mocha/bin/mocha.js -b -u bdd -w --exit test/*.test.js",
-    "test": "node ./node_modules/mocha/bin/mocha.js -b -u bdd --exit test/*.test.js"
-  },
-  "devDependencies": {
-    "@eslint/js": "^9.8.0",
-    "@types/eslint": "^9.6.0",
-    "@types/mocha": "^10.0.7",
-    "eslint": "^9.8.0",
-    "eslint-plugin-mocha": "^10.5.0",
-    "globals": "^15.8.0",
-    "mocha": "10.7.0"
+    "build": "node bin/build.mts",
+    "format": "prettier --write .",
+    "lint": "npm run build && oxlint && node lint/suppressions.mts",
+    "typecheck": "tsc -p tsconfig.json",
+    "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json && node lint/must-not-compile.mts",
+    "test-watch": "vitest",
+    "test": "vitest run --coverage",
+    "test:real": "npm run build && node test/real/run.mts .",
+    "prepack": "npm run build",
+    "prepare": "husky"
   },
   "keywords": [
     "cache",
-    "service proxy",
+    "tiered cache",
+    "multi-layer cache",
     "ttl cache",
-    "batch lookup"
+    "request deduplication",
+    "service proxy"
   ],
-  "engines": {
-    "node": ">=16.10.0"
-  },
+  "license": "MIT",
   "files": [
-    "index.js",
-    "lib",
+    "dist",
     "LICENSE",
-    "package-lock.json",
-    "package.json",
-    "README.md",
-    "types"
+    "README.md"
   ],
-  "license": "MIT"
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
+    "fast-check": "4.11.0",
+    "husky": "9.1.7",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "prettier": "3.10.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
 }

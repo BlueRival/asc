@@ -1,7 +1,7 @@
 {
   "name": "asc",
   "description": "A tiered cache in front of any slow or costly lookup. It checks each cache layer in order, fills the faster layers from the slower ones, and makes one lookup for many parallel requests of the same key.",
-  "version": "2.1.5",
+  "version": "3.0.0",
   "author": "Anthony Hildoer <anthony@bluerival.com>",
   "homepage": "https://bluerival.com/oss/asc",
   "repository": {

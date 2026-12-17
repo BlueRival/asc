@@ -1,0 +1,11 @@
+# ASC
+
+ASC is an open-source npm package. Its home page is https://bluerival.com/oss/asc.
+
+- The README says how to work on ASC: "Contribute" for the toolchain and the checks, "Releases" for how a change
+  reaches npm. Follow both.
+- Before a commit, run `npm run lint`, `npm run typecheck` and `npm test`. The pre-commit hook runs Prettier, the lint
+  and the type check.
+- A pull request description has one `change_scope:` line: `revision`, `minor` or `major`. Never set the version by
+  hand.
+- Code is TypeScript in `src`, built into `dist`. Coverage stays at 100%.

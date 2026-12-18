@@ -89,9 +89,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: package
-      # Only what a user of the package gets: see the script. The script that does the runs
-      # needs no package, so nothing else is installed, and a package that was packed without
-      # zod fails here.
+      # Only what a user of the package gets: the files of the packed package, and no other
+      # package. The script that does the runs needs no package either, so a package that
+      # needs any other package fails its run.
       - name: Install the packed package
         run: sh test/real/install-package.sh asc-*.tgz
       - name: Run the package

@@ -59,7 +59,53 @@ describe('parseConfig', () => {
   });
 
   it('refuses a key it does not know, which is most often a typing error', () => {
-    assert.throws(() => parseConfig({ schema, get, memroy: {} }), /memroy/u);
+    assert.throws(
+      () => parseConfig({ schema, get, memroy: {}, memory: { tll: 5 } }),
+      {
+        message:
+          'The config of ASC is not valid:\n' +
+          '  memory.tll: ASC has no such setting\n' +
+          '  memroy: ASC has no such setting',
+      },
+    );
+  });
+
+  it.each([
+    ['a text', 'on', /memory: expected an object/u],
+    ['an array', [], /memory: expected an object/u],
+    ['null', null, /memory: expected an object/u],
+    ['a disabled that is a text', { disabled: 'no' }, /memory\.disabled: /u],
+  ])('refuses a memory that is %s', (_name, memory, problem) => {
+    assert.throws(() => parseConfig({ schema, get, memory }), problem);
+  });
+
+  it('refuses layers that are not an array', () => {
+    assert.throws(
+      () => parseConfig({ schema, layers: { get } }),
+      /layers: expected an array/u,
+    );
+  });
+
+  it('lists every problem, each with where it is', () => {
+    assert.throws(
+      () => parseConfig({ memory: { ttl: 0 }, layers: [{ get }, {}], get: 1 }),
+      {
+        message:
+          'The config of ASC is not valid:\n' +
+          '  schema: expected a Standard Schema version 1, such as a schema of zod, Valibot or ArkType\n' +
+          '  memory.ttl: expected a number from 1 to 2147483647\n' +
+          '  layers.1: expected an object with a get function, and set and clear functions if any\n' +
+          '  get: expected a function',
+      },
+    );
+  });
+
+  it('does not keep the array of layers it was given', () => {
+    const given = [{ get }];
+    const { layers } = parseConfig({ schema, layers: given });
+    given.pop();
+
+    assert.equal(layers.length, 1);
   });
 
   it.each([
@@ -87,6 +133,14 @@ describe('parseConfig', () => {
     ],
   ])('refuses %s', (_name, given) => {
     assert.throws(() => parseConfig({ get, ...given }), /schema: /u);
+  });
+
+  it('takes a schema that is a function, as some schema libraries make them', () => {
+    const callable = Object.assign(() => 'called', {
+      '~standard': schema['~standard'],
+    });
+
+    assert.equal(parseConfig({ schema: callable, get }).schema, callable);
   });
 
   it('keeps the schema it was given', () => {

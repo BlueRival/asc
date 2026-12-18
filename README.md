@@ -19,6 +19,7 @@ ASC:
   layers return.
 - Reports each error of a layer to a function of yours, and goes on to the next layer.
 - Checks its config when you create it, and throws an error that lists every problem.
+- Has no dependencies. `npm install asc` installs ASC and nothing else.
 
 Home page: https://bluerival.com/oss/asc
 
@@ -56,8 +57,12 @@ What changes for your code when you move from version 2:
 npm install asc
 ```
 
-ASC has one dependency, zod, with which it checks its config. Your schema of the values may come from zod or from any
-other library that implements [Standard Schema](https://standardschema.dev), such as Valibot or ArkType.
+ASC has no dependencies: npm installs ASC and nothing else.
+
+The schema of your values comes from the schema library your application already has, in the version it has: zod,
+Valibot, ArkType, or any other library that implements [Standard Schema](https://standardschema.dev). ASC loads no
+schema library itself, and its types name no package. The examples below use zod. See
+[Values and the schema](#values-and-the-schema) for a validator that does not implement Standard Schema.
 
 ## Basic Usage
 
@@ -204,6 +209,28 @@ next layer. When a later layer has a valid value, that value replaces the bad on
 
 `undefined` means the layer does not have the key. `null` is a value, and is checked like any other.
 
+The schema is an object that implements [Standard Schema](https://standardschema.dev) version 1. A schema of zod,
+Valibot or ArkType is one, and you pass it as it is. A validator that is not one, such as a function compiled from a
+JSON Schema, takes a few lines to wrap:
+
+```ts
+import ASC, { type Schema } from 'asc';
+
+const user: Schema<User> = {
+  '~standard': {
+    version: 1,
+    vendor: 'my-app',
+    validate: value =>
+      isUser(value) ? { value } : { issues: [{ message: 'not a user' }] },
+  },
+};
+
+const users = new ASC({ schema: user, get: findUser });
+```
+
+`isUser` is your own check: a function that says whether a value is a `User`. `validate` may also return a promise.
+Each `message` goes into the error that ASC throws from `set()` or hands to `onError`.
+
 ### Errors
 
 An error of a layer never stops ASC. It goes to `onError`, and ASC goes on to the next layer: in `get`, in `set`, in
@@ -237,7 +264,10 @@ Things to do:
 - The scripts in `bin`, `lint` and `.github/scripts` are TypeScript too, and so is the script in `test/real` that does
   the real runs. Node.js runs them as they are, with no build before them. That takes Node.js 22.18.0 or newer in the
   22 line, and 24.3.0 or newer in the 24 line: before 24.3.0, Node.js prints a warning each time it runs one. The
-  scripts in `.github/scripts` do what "Releases" below describes. Their tests are in `test/release`.
+  scripts in `.github/scripts` do what "Releases" below describes. Their tests are in `test/release`. They check what
+  they read with zod. A workflow installs only that zod, which `.github/scripts/package.json` and the lock file next
+  to it pin. Keep its version the same as the zod under `devDependencies` in `package.json`: a test fails when the two
+  differ.
 - The only JavaScript files are the apps in `test/real` that the real runs start. Each stands for an app of a user of
   ASC that is written in JavaScript.
 - Run `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them

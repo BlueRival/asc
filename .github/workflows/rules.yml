@@ -24,10 +24,10 @@ jobs:
         with:
           # The latest LTS version of Node.js.
           node-version-file: .nvmrc
-      # The scripts check what they read with zod, the one package the library itself
-      # needs. No development package is installed, and no script of a package runs.
+      # The scripts check what they read with zod. Only zod is installed, from the lock file
+      # of .github/scripts: no development package, and no script of a package runs.
       - name: Install what the scripts need
-        run: npm ci --omit=dev --ignore-scripts
+        run: npm ci --prefix .github/scripts --ignore-scripts
       - name: Read change_scope from the description
         id: read
         env:
@@ -69,10 +69,10 @@ jobs:
         with:
           # The latest LTS version of Node.js.
           node-version-file: .nvmrc
-      # The scripts check what they read with zod, the one package the library itself
-      # needs. No development package is installed, and no script of a package runs.
+      # The scripts check what they read with zod. Only zod is installed, from the lock file
+      # of .github/scripts: no development package, and no script of a package runs.
       - name: Install what the scripts need
-        run: npm ci --omit=dev --ignore-scripts
+        run: npm ci --prefix .github/scripts --ignore-scripts
       # The version counts from the package version and the release tags of the target
       # branch, so the tags come with it.
       - name: Target branch

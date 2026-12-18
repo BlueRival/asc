@@ -1,8 +1,6 @@
 // The config a caller passes to ASC: its schema, its defaults and its types.
 
-import { z } from 'zod';
-import { parseWith, type Unchecked } from './parse';
-import type { Schema } from './schema';
+import type { Schema, Unchecked } from './schema';
 
 // The longest delay a Node.js timer holds. Above it, Node.js sets the delay to 1 ms.
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -13,6 +11,15 @@ const INVALID = 'The config of ASC is not valid';
 const NO_LAYER =
   'The config of ASC has no layer to get a value from. Give layers, get, or both.';
 const FUNCTION = 'expected a function';
+const SCHEMA =
+  'expected a Standard Schema version 1, such as a schema of zod, Valibot or ArkType';
+const LAYER =
+  'expected an object with a get function, and set and clear functions if any';
+
+// The names of the settings. A config with any other name is refused: it is most often a
+// typing error.
+const SETTINGS = ['schema', 'memory', 'layers', 'get', 'onError'];
+const MEMORY_SETTINGS = ['disabled', 'ttl'];
 
 /**
  * One cache layer: where values are looked up and, when it has set and clear, kept. get
@@ -67,78 +74,150 @@ export interface Settings<K, V> {
   readonly onError: OnError;
 }
 
-// zod checks that a value is a function. parse() would wrap it, so only success is used.
-const functionCheck = z.function();
+/** A value whose fields can be read: the settings, or one of the objects in them. */
+type Fields = Readonly<Record<string, Unchecked>>;
 
-function isFunction(value: Unchecked): boolean {
-  return functionCheck.safeParse(value).success;
+function isObject(value: Unchecked): value is Fields {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const functionSchema = z.custom<(...args: readonly never[]) => void>(
-  isFunction,
-  FUNCTION,
-);
+function isFunction(value: Unchecked): boolean {
+  return typeof value === 'function';
+}
 
-// The caller's own objects are kept, not copied: a layer's methods may use its own state.
-// The shapes only check that the methods are there.
-const layerShape = z.looseObject({
-  get: functionSchema,
-  set: functionSchema.optional(),
-  clear: functionSchema.optional(),
-});
+function isAbsentOrFunction(value: Unchecked): boolean {
+  return value === undefined || isFunction(value);
+}
 
-const standardShape = z.looseObject({
-  '~standard': z.looseObject({
-    version: z.literal(1),
-    validate: functionSchema,
-  }),
-});
-
-const memorySchema = z
-  .strictObject({
-    disabled: z.boolean().default(false),
-    ttl: z.number().min(1).max(MAX_TIMEOUT_MS).default(DEFAULT_TTL_MS),
-  })
-  .prefault({});
-
-function layerSchema<K, V>() {
-  return z.custom<CacheLayer<K, V>>(
-    value => layerShape.safeParse(value).success,
-    'expected an object with a get function, and set and clear functions if any',
+// A schema may be an object or a function with fields: some libraries make schemas that
+// are also called as functions.
+function isStandardSchema(value: Unchecked): boolean {
+  if (!isObject(value) && !isFunction(value)) {
+    return false;
+  }
+  const standard: Unchecked = Reflect.get(Object(value), '~standard');
+  return (
+    isObject(standard) &&
+    standard['version'] === 1 &&
+    isFunction(standard['validate'])
   );
 }
 
-function configSchema<K, V>() {
-  return z.strictObject({
-    schema: z.custom<Schema<V>>(
-      value => standardShape.safeParse(value).success,
-      'expected a Standard Schema version 1, such as a schema of zod',
+// The caller's own objects are kept, not copied: a layer's methods may use its own state.
+// This only checks that the methods are there.
+function isLayer(value: Unchecked): boolean {
+  return (
+    isObject(value) &&
+    isFunction(value['get']) &&
+    isAbsentOrFunction(value['set']) &&
+    isAbsentOrFunction(value['clear'])
+  );
+}
+
+function isTtl(value: Unchecked): boolean {
+  return typeof value === 'number' && value >= 1 && value <= MAX_TIMEOUT_MS;
+}
+
+// One line when the check fails: where the problem is, then what is wrong.
+function unless(passes: boolean, problem: string): readonly string[] {
+  return passes ? [] : [problem];
+}
+
+function strangers(
+  fields: Fields,
+  known: readonly string[],
+): readonly string[] {
+  return Object.keys(fields)
+    .filter(key => !known.includes(key))
+    .map(key => `${key}: ASC has no such setting`);
+}
+
+function memoryProblems(memory: Unchecked): readonly string[] {
+  if (memory === undefined) {
+    return [];
+  }
+  if (!isObject(memory)) {
+    return ['memory: expected an object'];
+  }
+  const { disabled, ttl } = memory;
+  return [
+    ...unless(
+      disabled === undefined || typeof disabled === 'boolean',
+      'memory.disabled: expected true or false',
     ),
-    memory: memorySchema,
-    layers: z.array(layerSchema<K, V>()).readonly().default([]),
-    get: z.custom<CacheLayer<K, V>['get']>(isFunction, FUNCTION).optional(),
-    onError: z.custom<OnError>(isFunction, FUNCTION).optional(),
-  });
+    ...unless(
+      ttl === undefined || isTtl(ttl),
+      `memory.ttl: expected a number from 1 to ${String(MAX_TIMEOUT_MS)}`,
+    ),
+    ...strangers(memory, MEMORY_SETTINGS).map(problem => `memory.${problem}`),
+  ];
+}
+
+function layersProblems(layers: Unchecked): readonly string[] {
+  if (layers === undefined) {
+    return [];
+  }
+  if (!Array.isArray(layers)) {
+    return ['layers: expected an array'];
+  }
+  return layers.flatMap((layer: Unchecked, index) =>
+    unless(isLayer(layer), `layers.${String(index)}: ${LAYER}`),
+  );
+}
+
+// Every problem of a config, one line each. Empty when the config is valid.
+function problemsOf(config: Unchecked): readonly string[] {
+  if (!isObject(config)) {
+    return ['expected an object with the settings of ASC'];
+  }
+  return [
+    ...unless(isStandardSchema(config['schema']), `schema: ${SCHEMA}`),
+    ...memoryProblems(config['memory']),
+    ...layersProblems(config['layers']),
+    ...unless(isAbsentOrFunction(config['get']), `get: ${FUNCTION}`),
+    ...unless(isAbsentOrFunction(config['onError']), `onError: ${FUNCTION}`),
+    ...strangers(config, SETTINGS),
+  ];
+}
+
+// The checks above looked at every field that the type Config names.
+function isConfig<K, V>(config: Unchecked): config is Config<K, V> {
+  return problemsOf(config).length === 0;
 }
 
 function ignore(): void {
   // No onError: the caller chose not to hear about the errors of layers.
 }
 
+// A new array: a change the caller makes to its own array later does not reach ASC.
+function layersOf<K, V>({
+  layers = [],
+  get,
+}: Config<K, V>): readonly CacheLayer<K, V>[] {
+  return get === undefined ? [...layers] : [...layers, { get }];
+}
+
+function memoryOf({
+  disabled = false,
+  ttl = DEFAULT_TTL_MS,
+}: MemoryConfig = {}): Settings<never, never>['memory'] {
+  return { disabled, ttl };
+}
+
 /** The settings of a config. Throws an error that lists every problem of the config. */
 export function parseConfig<K, V>(config: Unchecked): Settings<K, V> {
-  const parsed = parseWith(configSchema<K, V>(), config, INVALID);
-  const layers =
-    parsed.get === undefined
-      ? parsed.layers
-      : [...parsed.layers, { get: parsed.get }];
+  if (!isConfig<K, V>(config)) {
+    const problems = problemsOf(config).map(problem => `  ${problem}`);
+    throw new Error(`${INVALID}:\n${problems.join('\n')}`);
+  }
+  const layers = layersOf(config);
   if (layers.length === 0) {
     throw new Error(NO_LAYER);
   }
   return {
-    schema: parsed.schema,
-    memory: parsed.memory,
+    schema: config.schema,
+    memory: memoryOf(config.memory),
     layers,
-    onError: parsed.onError ?? ignore,
+    onError: config.onError ?? ignore,
   };
 }

@@ -2,7 +2,7 @@
 // nothing in this file throws.
 
 import { inspect } from 'node:util';
-import type { Unchecked } from './parse';
+import type { Unchecked } from './schema';
 
 const NOT_SHOWN = 'a value was thrown that cannot be shown';
 

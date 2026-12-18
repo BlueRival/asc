@@ -28,6 +28,19 @@ interface Found<V> {
   readonly error: Error | undefined;
 }
 
+// One lookup of a key. The turn tells it from every other lookup of that key.
+interface Task<K> {
+  readonly id: string;
+  readonly key: K;
+  readonly turn: symbol;
+}
+
+// A lookup that is running, and the value that every get waiting for it gets.
+interface Pending<V> {
+  readonly turn: symbol;
+  readonly value: Promise<V | undefined>;
+}
+
 const MEMORY_POSITION = -1;
 
 /** A cache of layers. K is the type of a key, V the type of a value. */
@@ -36,7 +49,11 @@ export class ASC<K, V> {
   readonly #entries: readonly Entry<K, V>[];
   readonly #onError: OnError;
   // One lookup per key at a time: a get of a key that is being looked up waits for it.
-  readonly #pending = new Map<string, Promise<V | undefined>>();
+  // A set or clear of the key removes the entry, at its start and at its end, so a get that
+  // comes after it starts a new lookup.
+  readonly #pending = new Map<string, Pending<V>>();
+  // How many sets and clears of a key are running now. A key with none has no entry.
+  readonly #writing = new Map<string, number>();
 
   /** Throws when the config is not valid. Tests pass their own timers. */
   constructor(config: Config<K, V>, timers: Timers = nodeTimers) {
@@ -67,46 +84,97 @@ export class ASC<K, V> {
     const id = keyId(key);
     const pending = this.#pending.get(id);
     if (pending !== undefined) {
-      return await pending;
+      return await pending.value;
     }
-    // #lookupOnce removes the entry only after an await, so always after this line.
-    const lookup = this.#lookupOnce(id, key);
-    this.#pending.set(id, lookup);
-    return await lookup;
+    const task = { id, key, turn: Symbol(id) };
+    // #lookupOnce reads the entry only after an await, so always after this line.
+    const value = this.#lookupOnce(task);
+    this.#pending.set(id, { turn: task.turn, value });
+    return await value;
   }
 
-  /** Checks the value, then sets it in each layer that has set, in order. */
+  /**
+   * Checks the value, then sets it in each layer that has set, in order. A get of the key
+   * that is running keeps its answer, and no longer writes it to a layer.
+   */
   async set(key: K, value: V): Promise<void> {
-    keyId(key);
+    const id = keyId(key);
     const checked = await checkValue(this.#schema, value);
-    await this.#each(this.#entries, 'set', async layer => {
+    await this.#write(id, 'set', async layer => {
       await layer.set?.(key, checked);
     });
   }
 
-  /** Clears the key in each layer that has clear, in order. */
+  /**
+   * Clears the key in each layer that has clear, in order. A get of the key that is running
+   * keeps its answer, and no longer writes it to a layer.
+   */
   async clear(key: K): Promise<void> {
-    keyId(key);
-    await this.#each(this.#entries, 'clear', async layer => {
+    const id = keyId(key);
+    await this.#write(id, 'clear', async layer => {
       await layer.clear?.(key);
     });
   }
 
-  async #lookupOnce(id: string, key: K): Promise<V | undefined> {
+  // A set or clear of a key, on each layer in order. What a lookup found may be older than
+  // this write, so a lookup that runs at any moment of it fills no layer: see #mayFill.
+  async #write(
+    id: string,
+    operation: Operation,
+    call: (layer: CacheLayer<K, V>) => Promise<void>,
+  ): Promise<void> {
+    this.#pending.delete(id);
+    this.#writing.set(id, this.#writes(id) + 1);
     try {
-      return await this.#lookup(key);
+      await this.#each(this.#entries, operation, call);
     } finally {
       this.#pending.delete(id);
+      const left = this.#writes(id) - 1;
+      if (left > 0) {
+        this.#writing.set(id, left);
+      } else {
+        this.#writing.delete(id);
+      }
     }
   }
 
-  async #lookup(key: K): Promise<V | undefined> {
+  #writes(id: string): number {
+    return this.#writing.get(id) ?? 0;
+  }
+
+  #isPending(task: Task<K>): boolean {
+    return this.#pending.get(task.id)?.turn === task.turn;
+  }
+
+  // True when no set or clear of the key ran at any moment of the lookup. One that started
+  // or ended during the lookup removed its entry. One that started before the lookup and
+  // has not ended is still counted.
+  #mayFill(task: Task<K>): boolean {
+    return this.#isPending(task) && !this.#writing.has(task.id);
+  }
+
+  async #lookupOnce(task: Task<K>): Promise<V | undefined> {
+    try {
+      return await this.#lookup(task);
+    } finally {
+      // A newer lookup of the key keeps its entry.
+      if (this.#isPending(task)) {
+        this.#pending.delete(task.id);
+      }
+    }
+  }
+
+  async #lookup(task: Task<K>): Promise<V | undefined> {
+    const { key } = task;
     const found = await this.#find(key);
     const { value } = found;
     if (value !== undefined) {
       const before = this.#entries.slice(0, found.index);
+      // Asked before each layer: a set or clear can start while an earlier layer is filled.
       await this.#each(before, 'set', async layer => {
-        await layer.set?.(key, value);
+        if (this.#mayFill(task)) {
+          await layer.set?.(key, value);
+        }
       });
       return value;
     }

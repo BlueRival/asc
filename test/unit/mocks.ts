@@ -117,6 +117,53 @@ export function deferred<T>(): {
   return { promise, resolve };
 }
 
+/** What holds one set or clear of a HeldLayer until the test releases it. */
+export interface Hold {
+  readonly started: ReturnType<typeof deferred<void>>;
+  readonly released: ReturnType<typeof deferred<void>>;
+}
+
+export function hold(): Hold {
+  return { started: deferred<void>(), released: deferred<void>() };
+}
+
+/**
+ * A cache layer whose sets and clears each take the next hold, say that they started, and
+ * wait until the test releases them. A call after the last hold does not wait.
+ */
+export class HeldLayer implements CacheLayer<string, string> {
+  readonly stored = new Map<string, string>();
+  sets = 0;
+  readonly #holds: Hold[];
+
+  constructor(holds: readonly Hold[]) {
+    this.#holds = [...holds];
+  }
+
+  async get(key: string): Promise<string | undefined> {
+    return await Promise.resolve(this.stored.get(key));
+  }
+
+  async set(key: string, value: string): Promise<void> {
+    this.sets += 1;
+    await this.#wait();
+    this.stored.set(key, value);
+  }
+
+  async clear(key: string): Promise<void> {
+    await this.#wait();
+    this.stored.delete(key);
+  }
+
+  async #wait(): Promise<void> {
+    const held = this.#holds.shift();
+    if (held !== undefined) {
+      held.started.resolve();
+      await held.released.promise;
+    }
+  }
+}
+
 /**
  * A schema of a string that answers through a promise, as an async Standard Schema does,
  * and counts its checks.

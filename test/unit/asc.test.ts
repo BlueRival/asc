@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { ASC, type Config } from '../../src/index';
 import {
   deferred,
+  HeldLayer,
+  hold,
   MockErrors,
   MockLayer,
   MockSchema,
@@ -36,6 +38,33 @@ async function fail(message: string): Promise<never> {
 
 function failOnError(): never {
   throw new Error('onError failed');
+}
+
+// A source whose first answer the test gives. It says when it was asked. Each later call
+// answers 'fresh' at once.
+function heldSource(): {
+  readonly asked: Promise<void>;
+  readonly answer: (value: string) => void;
+  readonly calls: () => number;
+  readonly get: () => Promise<string>;
+} {
+  const asked = deferred<void>();
+  const first = deferred<string>();
+  let calls = 0;
+  const get = async (): Promise<string> => {
+    calls += 1;
+    if (calls > 1) {
+      return await Promise.resolve('fresh');
+    }
+    asked.resolve();
+    return await first.promise;
+  };
+  return {
+    asked: asked.promise,
+    answer: first.resolve,
+    calls: () => calls,
+    get,
+  };
 }
 
 describe('ASC', () => {
@@ -314,5 +343,160 @@ describe('ASC', () => {
       ['rejected', 'rejected'],
     );
     await assert.rejects(asc.get('k'), { message: 'onError failed' });
+  });
+
+  it('keeps the value of a set that ran during a get of the key', async () => {
+    const layer = new MockLayer<string>();
+    const source = heldSource();
+    const { asc } = create({ layers: [layer], get: source.get });
+
+    const early = asc.get('k');
+    await source.asked;
+    await asc.set('k', 'new');
+    const later = asc.get('k');
+    source.answer('old');
+
+    assert.deepEqual([await early, await later], ['old', 'new']);
+    assert.deepEqual(
+      [layer.stored.get('k'), await asc.get('k'), source.calls()],
+      ['new', 'new', 1],
+    );
+  });
+
+  it('does not put back a value that a clear removed during a get of the key', async () => {
+    const layer = new MockLayer<string>();
+    const source = heldSource();
+    const { asc } = create({ layers: [layer], get: source.get });
+
+    const early = asc.get('k');
+    await source.asked;
+    await asc.clear('k');
+    source.answer('old');
+
+    assert.equal(await early, 'old');
+    assert.deepEqual([layer.stored.has('k'), layer.sets], [false, 0]);
+    assert.deepEqual([await asc.get('k'), source.calls()], ['fresh', 2]);
+  });
+
+  it('leaves a newer lookup in place when an older lookup of the key ends', async () => {
+    const answers = [deferred<string>(), deferred<string>()];
+    let calls = 0;
+    const { asc } = create({
+      memory: NO_MEMORY,
+      get: async () => {
+        const answer = answers[calls];
+        calls += 1;
+        return answer === undefined
+          ? await fail('asked a third time')
+          : await answer.promise;
+      },
+    });
+
+    const early = asc.get('k');
+    await asc.clear('k');
+    const newer = asc.get('k');
+    answers[0]?.resolve('old');
+    assert.equal(await early, 'old');
+    const joined = asc.get('k');
+    answers[1]?.resolve('new');
+
+    assert.deepEqual([await newer, await joined, calls], ['new', 'new', 2]);
+  });
+
+  it('does not fill a layer while a set or clear of the key is running', async () => {
+    const first = hold();
+    const second = hold();
+    const layer = new HeldLayer([first, second]);
+    const source = new MockSource();
+    const { asc } = create({
+      memory: NO_MEMORY,
+      layers: [layer],
+      get: source.get,
+    });
+
+    const one = asc.clear('k');
+    const two = asc.clear('k');
+    await second.started.promise;
+    first.released.resolve();
+    await one;
+    assert.deepEqual([await asc.get('k'), layer.sets], ['k 1', 0]);
+
+    second.released.resolve();
+    await two;
+    assert.deepEqual(
+      [await asc.get('k'), layer.sets, layer.stored.get('k')],
+      ['k 2', 1, 'k 2'],
+    );
+  });
+
+  it('starts a new lookup for a get after a set, and does not join one that began during the set', async () => {
+    const held = hold();
+    const layer = new HeldLayer([held]);
+    const answer = deferred<string>();
+    const { asc } = create({
+      memory: NO_MEMORY,
+      layers: [layer],
+      get: async () => await answer.promise,
+    });
+
+    const write = asc.set('k', 'new');
+    await held.started.promise;
+    const during = asc.get('k');
+    held.released.resolve();
+    await write;
+    const after = asc.get('k');
+    answer.resolve('old');
+
+    assert.deepEqual(
+      [await during, await after, layer.sets, layer.stored.get('k')],
+      ['old', 'new', 1, 'new'],
+    );
+  });
+
+  it('answers a get from what a running set has written, not from an older lookup', async () => {
+    const held = hold();
+    const layer = new HeldLayer([held]);
+    const source = heldSource();
+    const { asc } = create({ layers: [layer], get: source.get });
+
+    const early = asc.get('k');
+    await source.asked;
+    const write = asc.set('k', 'new');
+    await held.started.promise;
+    const during = asc.get('k');
+    held.released.resolve();
+    await write;
+    source.answer('old');
+
+    assert.deepEqual(
+      [await early, await during, layer.sets, layer.stored.get('k')],
+      ['old', 'new', 1, 'new'],
+    );
+  });
+
+  it('fills the layers again after a set whose onError threw', async () => {
+    const stored = new Map<string, string>();
+    const layer = {
+      get: async (key: string) => await Promise.resolve(stored.get(key)),
+      set: async (key: string, value: string) => {
+        if (value === 'refused') {
+          await fail('layer down');
+        }
+        stored.set(key, value);
+      },
+    };
+    const source = new MockSource();
+    const { asc } = create({
+      memory: NO_MEMORY,
+      layers: [layer],
+      get: source.get,
+      onError: failOnError,
+    });
+
+    await assert.rejects(asc.set('k', 'refused'), {
+      message: 'onError failed',
+    });
+
+    assert.deepEqual([await asc.get('k'), stored.get('k')], ['k 1', 'k 1']);
   });
 });

@@ -9,11 +9,16 @@
 // import, each in its own Node.js process. Both run the checks of scenario.cjs. Each process
 // must print its line, write nothing to stderr, and exit by itself with code 0 within
 // HANG_LIMIT_MS, while a value is still in the memory of ASC for an hour: so the timers of
-// ASC do not keep a process running. Exits with 1 when any run differs.
+// ASC do not keep a process running.
+//
+// It also runs two processes that share one layer: see processes.mts.
+//
+// Exits with 1 when any run differs.
 
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { twoProcesses } from './processes.mts';
 
 // Far longer than a run takes, far shorter than the hour of the value in memory.
 const HANG_LIMIT_MS = 30_000;
@@ -67,10 +72,11 @@ async function main(): Promise<void> {
   if (folder === undefined) {
     throw new Error('Usage: node test/real/run.mts <package folder>');
   }
-  const faults = await Promise.all(
-    RUNS.map(async each => await check(resolve(folder), each)),
-  );
-  const found = faults.filter(fault => fault !== '');
+  const [apps, processes] = await Promise.all([
+    Promise.all(RUNS.map(async each => await check(resolve(folder), each))),
+    twoProcesses(resolve(folder), HANG_LIMIT_MS),
+  ]);
+  const found = [...apps, ...processes].filter(fault => fault !== '');
   for (const fault of found) {
     console.error(fault);
   }
@@ -78,7 +84,8 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  console.log(`Real runs passed: ${RUNS.map(each => each.app).join(', ')}`);
+  const names = RUNS.map(each => each.app).join(', ');
+  console.log(`Real runs passed: ${names}, two processes on a shared layer`);
 }
 
 await main();

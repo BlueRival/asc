@@ -127,17 +127,25 @@ async function expiry(ASC) {
   const asked = [];
   const asc = new ASC({
     validate: text,
-    memory: { ttl: 20 },
+    memory: { ttl: 1 },
     get: source(asked),
   });
+  // Node.js runs no timer between these two gets, however slow the machine is: nothing in
+  // them waits for more than a promise.
   await asc.get('t');
   await asc.get('t');
   assert.deepEqual(asked, ['t']);
-  // Node.js runs timers in the order they are due. The entry's timer of 20 ms started
-  // before this one of 200 ms, so it has run when this one resolves.
-  await new Promise(resolve => {
-    setTimeout(resolve, 200);
-  });
+  // Node.js promises neither when a timer runs nor in which order timers run. So this waits
+  // for what the timer of the entry causes, not for time: it gets the key until the source
+  // is asked again. Each round lets Node.js run its timers. With a package that never drops
+  // the entry this does not end, and the script that started the app stops it.
+  while (asked.length < 2) {
+    await new Promise(resolve => {
+      setImmediate(resolve);
+    });
+    await asc.get('t');
+  }
+  // The value that came after the expiry is in memory in its turn.
   await asc.get('t');
   assert.deepEqual(asked, ['t', 't']);
 }
@@ -150,4 +158,4 @@ async function scenario(ASC) {
   await expiry(ASC);
 }
 
-module.exports = { scenario };
+module.exports = { scenario, text };

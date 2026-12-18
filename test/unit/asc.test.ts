@@ -213,15 +213,24 @@ describe('ASC', () => {
     );
   });
 
-  it('rejects with the last error when no layer has the key and some failed, and reports each', async () => {
+  it('rejects with every error, in the order of the layers, when more than one layer failed', async () => {
+    const first = new Error('first');
+    const source = new Error('source');
     const errors = new MockErrors();
     const { asc } = create({
-      layers: [new MockLayer<string>(new Error('first'))],
-      get: async () => await fail('source'),
+      layers: [new MockLayer<string>(first)],
+      get: async () => {
+        await Promise.resolve();
+        throw source;
+      },
       onError: errors.onError,
     });
 
-    await assert.rejects(asc.get('k'), { message: 'source' });
+    await assert.rejects(asc.get('k'), {
+      name: 'AggregateError',
+      message: '2 layers failed',
+      errors: [first, source],
+    });
     assert.deepEqual(
       errors.reported.map(({ message, failure }) => [message, failure.layer]),
       [
@@ -229,6 +238,16 @@ describe('ASC', () => {
         ['source', 1],
       ],
     );
+  });
+
+  it('rejects with the error itself when one layer failed and no layer has the key', async () => {
+    const only = new Error('only');
+    const { asc } = create({
+      memory: NO_MEMORY,
+      layers: [new MockLayer<string>(only), new MockLayer<string>()],
+    });
+
+    await assert.rejects(asc.get('k'), (thrown: Error) => thrown === only);
   });
 
   it('takes a value that does not match the schema as an error of its layer', async () => {

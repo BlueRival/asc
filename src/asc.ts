@@ -10,7 +10,7 @@ import {
 import { keyId } from './key';
 import { Memory } from './memory';
 import { checkValue, type Schema } from './schema';
-import { asError } from './thrown';
+import { asError, combined } from './thrown';
 import { nodeTimers, type Timers } from './timers';
 
 // A layer and its position in config.layers. The memory layer holds only checked values,
@@ -21,11 +21,11 @@ interface Entry<K, V> {
   readonly checked: boolean;
 }
 
-// The first layer that had the key, and the last error before it.
+// The first layer that had the key, and the error of each layer that failed before it.
 interface Found<V> {
   readonly value: V | undefined;
   readonly index: number;
-  readonly error: Error | undefined;
+  readonly errors: readonly Error[];
 }
 
 // One lookup of a key. The turn tells it from every other lookup of that key.
@@ -76,9 +76,10 @@ export class ASC<K, V> {
 
   /**
    * The value of the first layer that has the key, after each layer before it got the value.
-   * Resolves to undefined when no layer has the key and none failed. Rejects with the last
-   * error when no layer has the key and one failed. A value that does not match the schema
-   * is an error of its layer.
+   * Resolves to undefined when no layer has the key and none failed. Rejects when no layer
+   * has the key and one failed: with that error, or with an AggregateError that holds each
+   * when more than one failed. A value that does not match the schema is an error of its
+   * layer.
    */
   async get(key: K): Promise<V | undefined> {
     const id = keyId(key);
@@ -178,27 +179,29 @@ export class ASC<K, V> {
       });
       return value;
     }
-    if (found.error !== undefined) {
-      throw found.error;
+    const error = combined(found.errors);
+    if (error !== undefined) {
+      throw error;
     }
     return undefined;
   }
 
   async #find(key: K): Promise<Found<V>> {
-    let error: Error | undefined;
+    const errors: Error[] = [];
     for (const [index, entry] of this.#entries.entries()) {
       try {
         // One layer after the other: a layer is asked only when the ones before it missed.
         const value = await this.#ask(entry, key);
         if (value !== undefined) {
-          return { value, index, error };
+          return { value, index, errors };
         }
       } catch (thrown) {
-        error = asError(thrown);
+        const error = asError(thrown);
+        errors.push(error);
         this.#onError(error, { operation: 'get', layer: entry.position });
       }
     }
-    return { value: undefined, index: this.#entries.length, error };
+    return { value: undefined, index: this.#entries.length, errors };
   }
 
   async #ask(entry: Entry<K, V>, key: K): Promise<V | undefined> {

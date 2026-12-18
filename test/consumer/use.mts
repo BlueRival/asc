@@ -60,6 +60,19 @@ const withZod = new ASC({
 const fromZod: z.infer<typeof userSchema> | undefined = await withZod.get('u1');
 const key: Parameters<typeof withZod.get>[0] = 'the key is a string';
 
+// A validate written by hand, as the README shows it.
+declare function isUser(value: Unchecked): value is User;
+
+function user(value: Unchecked): User {
+  if (!isUser(value)) {
+    throw new TypeError('not a user');
+  }
+  return value;
+}
+
+const byHand = new ASC({ validate: user, get: findUser });
+const fromByHand: User | undefined = await byHand.get('u1');
+
 // A config that is typed before it is passed, with and without validate.
 const config: Config<{ readonly page: number }, readonly string[]> = {
   memory: { disabled: true },
@@ -98,6 +111,7 @@ console.error(
   fromLayers?.id,
   fromNamed?.id,
   fromZod?.id,
+  fromByHand?.id,
   key,
   users,
   handedOn,

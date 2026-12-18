@@ -15,8 +15,8 @@ ASC:
 - Keeps values in memory for a time you set, before any layer of yours.
 - Asks your layers in order, and fills the faster layers from the slower ones.
 - Looks a key up once at a time: parallel gets of the same key share one lookup.
-- Checks every value it is given against a schema of yours, at run time: the values of `set()` and the values your
-  layers return.
+- Checks every value with a function of yours, when you give it one: the values of `set()` and the values your layers
+  return. With a schema library that function is one line.
 - Reports each error of a layer to a function of yours, and goes on to the next layer.
 - Checks its config when you create it, and throws an error that lists every problem.
 - Has no dependencies. `npm install asc` installs ASC and nothing else.
@@ -25,31 +25,46 @@ Home page: https://bluerival.com/oss/asc
 
 ## Version 3.x
 
-Version 3 is ASC written in TypeScript, with a schema for the values. It needs Node.js 22.18.0 or newer.
+Version 3 is ASC written in TypeScript, with a check of the values that you may add. It needs Node.js 22.18.0 or
+newer. Its types need TypeScript 5.4 or newer.
 
 What changes for your code when you move from version 2:
 
-| Version 2                                                                                      | Version 3                                                                                                                   |
-| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `const ASC = require('asc')`                                                                   | `const { ASC } = require('asc')`, or `import ASC from 'asc'`                                                                |
-| No schema.                                                                                     | `schema` is required: a schema of the values, such as a schema of zod. See [Values and the schema](#values-and-the-schema). |
-| A value of a layer is used as it is.                                                           | A value of a layer that does not match the schema is an error of that layer, and ASC goes on to the next layer.             |
-| `set()` passes any value to the layers.                                                        | `set()` rejects a value that does not match the schema, before any layer gets it.                                           |
-| Errors of layers are dropped.                                                                  | Errors of layers go to `onError`, which you may pass in the config.                                                         |
-| After a get that found nothing or failed, each later get of that key returned the same result. | Each get of a key that is not in memory asks the layers again.                                                              |
-| `memory.ttl: 0` means 1000 ms.                                                                 | `memory.ttl` is from 1 to 2147483647 ms, and 0 throws. The default is still 1000 ms.                                        |
-| A config that is not valid is accepted in part, and keys ASC does not know are ignored.        | A config that is not valid, or that has a key ASC does not know, throws when `new ASC()` runs.                              |
-| The types say `get()` resolves to a value.                                                     | `get()` resolves to `V \| undefined`: undefined when no layer has the key.                                                  |
-| A key that cannot be written as JSON throws at some point inside ASC.                          | A key that cannot be written as JSON rejects the call before any layer is asked.                                            |
-| The timers of the memory layer keep the process running until they end.                        | The timers of the memory layer do not keep the process running.                                                             |
-| Runs on Node.js 16.10.0 and newer.                                                             | Runs on Node.js 22.18.0 and newer.                                                                                          |
+| Version 2                                                                                      | Version 3                                                                                                                     |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `const ASC = require('asc')`                                                                   | `const { ASC } = require('asc')`, or `import ASC from 'asc'`                                                                  |
+| No check of the values.                                                                        | `validate`, which you may pass: a function that returns the value or throws. See [Values and validate](#values-and-validate). |
+| A value of a layer is used as it is.                                                           | With `validate`, a value of a layer that it refuses is an error of that layer, and ASC goes on to the next layer.             |
+| `set()` passes any value to the layers.                                                        | With `validate`, `set()` rejects a value that it refuses, before any layer gets it.                                           |
+| Errors of layers are dropped.                                                                  | Errors of layers go to `onError`, which you may pass in the config.                                                           |
+| After a get that found nothing or failed, each later get of that key returned the same result. | Each get of a key that is not in memory asks the layers again.                                                                |
+| `memory.ttl: 0` means 1000 ms.                                                                 | `memory.ttl` is from 1 to 2147483647 ms, and 0 throws. The default is still 1000 ms.                                          |
+| A config that is not valid is accepted in part, and keys ASC does not know are ignored.        | A config that is not valid, or that has a key ASC does not know, throws when `new ASC()` runs.                                |
+| The types say `get()` resolves to a value.                                                     | `get()` resolves to `V \| undefined`: undefined when no layer has the key.                                                    |
+| A key that cannot be written as JSON throws at some point inside ASC.                          | A key that cannot be written as JSON rejects the call before any layer is asked.                                              |
+| The timers of the memory layer keep the process running until they end.                        | The timers of the memory layer do not keep the process running.                                                               |
+| Runs on Node.js 16.10.0 and newer.                                                             | Runs on Node.js 22.18.0 and newer.                                                                                            |
+
+### From 3.0 to 3.1
+
+Versions 3.0.0 to 3.0.2 required a `schema` and installed zod. Do not use them: use 3.1.0 or newer.
+
+| Version 3.0                                                              | Version 3.1                                                                                    |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `schema` is required.                                                    | `schema` is gone, and a config that has it throws. Pass `validate`, or nothing.                |
+| `schema: user`, with a schema of zod.                                    | `validate: value => user.parse(value)`                                                         |
+| A schema may check a value asynchronously.                               | `validate` returns the value at once. One that returns a promise is refused.                   |
+| A value that does not match gives an error of ASC that lists the issues. | A value that `validate` refuses gives the error that `validate` threw: with zod, a `ZodError`. |
+| The types `Schema`, `SchemaIssue` and `SchemaResult`.                    | The type `Validate`.                                                                           |
+| `npm install asc` installs zod too.                                      | `npm install asc` installs ASC and nothing else.                                               |
 
 ## Versions and Support
 
-| Version     | Branch | npm tag  | What it gets                |
-| ----------- | ------ | -------- | --------------------------- |
-| 3           | `main` | `latest` | New features and all fixes. |
-| 2 and older | none   | none     | Nothing.                    |
+| Version       | Branch | npm tag  | What it gets                |
+| ------------- | ------ | -------- | --------------------------- |
+| 3.1 and newer | `main` | `latest` | New features and all fixes. |
+| 3.0           | none   | none     | Nothing. Move to 3.1.       |
+| 2 and older   | none   | none     | Nothing.                    |
 
 ## Install
 
@@ -57,12 +72,11 @@ What changes for your code when you move from version 2:
 npm install asc
 ```
 
-ASC has no dependencies: npm installs ASC and nothing else.
+ASC has no dependencies: npm installs ASC and nothing else. In a TypeScript project, ASC needs TypeScript 5.4 or
+newer.
 
-The schema of your values comes from the schema library your application already has, in the version it has: zod,
-Valibot, ArkType, or any other library that implements [Standard Schema](https://standardschema.dev). ASC loads no
-schema library itself, and its types name no package. The examples below use zod. See
-[Values and the schema](#values-and-the-schema) for a validator that does not implement Standard Schema.
+The examples below check values with zod, which they import from your own application. ASC does not need zod: any
+function that returns the value or throws will do. See [Values and validate](#values-and-validate).
 
 ## Basic Usage
 
@@ -73,12 +87,12 @@ import { z } from 'zod';
 const user = z.object({ id: z.string(), name: z.string() });
 
 const users = new ASC({
-  schema: user,
+  validate: value => user.parse(value),
   memory: { ttl: 60_000 },
   get: async (id: string) => await database.findUser(id),
 });
 
-const found = await users.get('42'); // { id: '42', name: ... } or undefined
+const found = await users.get('42'); // { id: string; name: string } or undefined
 ```
 
 With `require`:
@@ -87,14 +101,26 @@ With `require`:
 const { ASC } = require('asc');
 const { z } = require('zod');
 
+const user = z.object({ id: z.string(), name: z.string() });
+
 const users = new ASC({
-  schema: z.object({ id: z.string(), name: z.string() }),
+  validate: value => user.parse(value),
   get: async id => await database.findUser(id),
 });
 ```
 
-TypeScript takes the type of a key from your layers and the type of a value from the schema and the layers. When the
-two do not agree on the value, the code does not compile.
+Without `validate`, ASC checks no value:
+
+```ts
+const users = new ASC({
+  get: async (id: string): Promise<User | undefined> =>
+    await database.findUser(id),
+});
+```
+
+TypeScript takes the type of a key from your `get` and your layers. It takes the type of a value from `validate`, and
+from the `get` of the config when there is no `validate`. A layer never gives the type of a value: a layer that keeps
+another type does not compile.
 
 ## Layers
 
@@ -121,7 +147,7 @@ const redisLayer: CacheLayer<string, User> = {
 };
 
 const users = new ASC({
-  schema: user,
+  validate: value => user.parse(value),
   memory: { ttl: 30_000 },
   layers: [redisLayer],
   get: async id => await database.findUser(id),
@@ -133,7 +159,7 @@ const users = new ASC({
 
 A get asks the memory layer first, then each layer in order, then the `get` of the config. When a layer has the value,
 ASC sets it in each layer before it that has `set`, the memory layer included, and resolves to it. The Redis layer
-above returns what `JSON.parse` made of the text, unchecked: ASC checks it against the schema before it uses it.
+above returns what `JSON.parse` made of the text, unchecked: `validate` checks it before ASC uses it.
 
 ## API
 
@@ -141,7 +167,8 @@ above returns what `JSON.parse` made of the text, unchecked: ASC checks it again
 
 Throws when the config is not valid. The error lists every problem.
 
-- `schema`, required: a schema of a value, of Standard Schema version 1.
+- `validate`, optional: `(value) => value`. Returns the value as ASC is to keep it, or throws. It returns at once,
+  never a promise. Without it, ASC checks no value. See [Values and validate](#values-and-validate).
 - `memory`, optional: `{ disabled, ttl }`.
   - `disabled`: true for no memory layer. Default false.
   - `ttl`: how long a value stays in memory, in milliseconds, from 1 to 2147483647. Default 1000.
@@ -171,8 +198,10 @@ never waits for a lookup that is older than that call.
 
 ### asc.set(key, value)
 
-Checks the value against the schema, then sets it in each layer that has `set`, in order, the memory layer first.
-Rejects when the value does not match the schema; no layer gets it then.
+Sets the value in each layer that has `set`, in order, the memory layer first.
+
+With `validate`, the value is checked first, and ASC sets what `validate` returned. When `validate` throws, `set()`
+rejects with what it threw, and no layer gets the value.
 
 ### asc.clear(key)
 
@@ -197,39 +226,60 @@ to tell keys apart in memory and in the lookups it shares, so `{ a: 1, b: 2 }` a
 layers get the key itself, not its JSON. A key that cannot be written as JSON, such as one that refers to itself,
 rejects the call before any layer is asked.
 
-### Values and the schema
+### Values and validate
 
-Every value that comes into ASC is checked against the schema: the value of `set()`, and each value a layer of yours
-returns. What the schema returns is what ASC keeps, so a schema that changes a value, such as one that fills in
-defaults, changes it once, as it comes in. The memory layer holds only checked values, so a value from memory is not
-checked again.
+`validate` is a function of yours. It takes a value of any type and returns it, checked, or throws. ASC calls it for
+the value of each `set()`, and for each value that a layer or the `get` of the config returns. What it returns is
+what ASC keeps and hands to you, so a `validate` that changes a value, such as one that fills in defaults, changes it
+once, as it comes in. The memory layer holds only values that were checked, so a value from memory is not checked
+again.
 
-A value of a layer that does not match the schema is an error of that layer: it goes to `onError`, and ASC asks the
-next layer. When a later layer has a valid value, that value replaces the bad one in the layer that had it.
-
-`undefined` means the layer does not have the key. `null` is a value, and is checked like any other.
-
-The schema is an object that implements [Standard Schema](https://standardschema.dev) version 1. A schema of zod,
-Valibot or ArkType is one, and you pass it as it is. A validator that is not one, such as a function compiled from a
-JSON Schema, takes a few lines to wrap:
+With a schema library, `validate` is one line around the function of the library that returns the value or throws.
+With zod:
 
 ```ts
-import ASC, { type Schema } from 'asc';
+const user = z.object({ id: z.string(), name: z.string() });
 
-const user: Schema<User> = {
-  '~standard': {
-    version: 1,
-    vendor: 'my-app',
-    validate: value =>
-      isUser(value) ? { value } : { issues: [{ message: 'not a user' }] },
-  },
-};
-
-const users = new ASC({ schema: user, get: findUser });
+const users = new ASC({ validate: value => user.parse(value), get: findUser });
 ```
 
-`isUser` is your own check: a function that says whether a value is a `User`. `validate` may also return a promise.
-Each `message` goes into the error that ASC throws from `set()` or hands to `onError`.
+Or write it yourself:
+
+```ts
+function user(value: unknown): User {
+  if (!isUser(value)) {
+    throw new TypeError('not a user');
+  }
+  return value;
+}
+
+const users = new ASC({ validate: user, get: findUser });
+```
+
+`isUser` is your own check: a function that says whether a value is a `User`.
+
+What holds for `validate`:
+
+- It returns the value, or throws. What it throws is what you get, as it is: ASC puts no error of its own around
+  it. With zod that is a `ZodError`. `set()` rejects with it. For a value of a layer it is the error of that layer:
+  it goes to `onError`, and ASC asks the next layer. When a later layer has a valid value, that value replaces the
+  bad one in the layer that had it. When no layer has one, `get()` rejects as [asc.get(key)](#ascgetkey) says: with
+  that error when it is the only one, with an `AggregateError` that holds it when more than one layer failed.
+- It returns at once. A `validate` that returns a promise does not compile. One that returns a promise all the same
+  makes each `set()` reject with a `TypeError`, and each value of a layer an error of that layer. The same holds for
+  a `validate` that returns `undefined`.
+- It gives the type of a value: `get()` resolves to what `validate` returns, or to undefined. The `get` of the config
+  may then resolve to a value of any type, such as what `JSON.parse` returned.
+
+Without `validate`, ASC checks nothing. It keeps and returns each value as it got it, and the type of a value is what
+the `get` of the config resolves to. A config with only layers and no `validate` has nothing that gives the types,
+so you name them: `new ASC<string, User>({ layers })`.
+
+`undefined` means the layer does not have the key, and `validate` is not called for it. `null` is a value, and is
+checked like any other.
+
+To type a config before you pass it, use `ValidatedConfig<K, V>` for a config with `validate` and
+`TrustedConfig<K, V>` for a config without. `Config<K, V>` is either of the two.
 
 ### Errors
 
@@ -261,7 +311,7 @@ Things to do:
   it. `.github/workflows/ci.yml` says how.
 - The source is TypeScript, in `src`. `npm run build` compiles it into `dist`, which is what the package publishes.
   `dist` is not in git.
-- The scripts in `bin`, `lint` and `.github/scripts` are TypeScript too, and so is the script in `test/real` that does
+- The scripts in `bin`, `lint` and `.github/scripts` are TypeScript too, and so are the scripts in `test/real` that do
   the real runs. Node.js runs them as they are, with no build before them. That takes Node.js 22.18.0 or newer in the
   22 line, and 24.3.0 or newer in the 24 line: before 24.3.0, Node.js prints a warning each time it runs one. The
   scripts in `.github/scripts` do what "Releases" below describes. Their tests are in `test/release`. They check what
@@ -278,15 +328,16 @@ Things to do:
   `vitest.config.mts`. The tests in `test/unit` run ASC on mocks of its layers and timers, so no test waits for time
   to pass.
 - `npm run test:real` builds the package and runs it for real on your machine, with `require` and with `import`: get,
-  set and clear through a layer and a source, the schema, the expiry of memory, and a process that exits by itself
-  while a value is still in memory.
+  set and clear through a layer and a source, `validate`, the expiry of memory, and a process that exits by itself
+  while a value is still in memory. It also starts two processes that share one layer. Each makes three gets of one
+  key at the same time. The shared layer must be asked once by each process, and the source twice at most.
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them, with the
   files in `test/consumer`: one loads ASC with `require`, one with `import`. `test/consumer/misuse` holds wrong uses,
   each marked `// does not compile:`, and `lint/must-not-compile.mts` fails unless the compiler reports an error on
   exactly those lines.
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.
   The lint covers every JavaScript and TypeScript file, and limits how long, how branched and how hard to follow a
-  function in `src`, `lint`, `bin`, `.github/scripts` and the script of the real runs may be. The lint rules of ASC's
+  function in `src`, `lint`, `bin`, `.github/scripts` and the scripts of the real runs may be. The lint rules of ASC's
   own are in `lint/rules.mts`, and their tests in `test/lint`.
 - `npm run lint` builds the package first. The lint reads the types of the code, and the two user files in
   `test/consumer` get the types of ASC from the built package.

@@ -2,7 +2,7 @@
 // caller always get the key itself, never this text.
 
 import { asError } from './thrown';
-import type { Unchecked } from './parse';
+import type { Unchecked } from './schema';
 
 const NOT_JSON =
   'The key cannot be written as JSON. Use a string, a number, an array or a plain object.';

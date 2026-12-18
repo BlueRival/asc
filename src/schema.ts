@@ -2,7 +2,11 @@
 // (https://standardschema.dev), such as a schema of zod, valibot or arktype. ASC checks each
 // value that comes from outside it, so a value it hands back always matches the type.
 
-import type { Unchecked } from './parse';
+/**
+ * A value nothing has checked yet. Only a schema may turn it into a typed value. It is the
+ * type that the checks of JavaScript itself take, so the types of ASC need no package.
+ */
+export type Unchecked = Parameters<NumberConstructor['isInteger']>[0];
 
 /** One problem a schema found. */
 export interface SchemaIssue {

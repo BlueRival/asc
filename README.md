@@ -56,8 +56,19 @@ What changes for your code when you move from version 2:
 npm install asc
 ```
 
-ASC has one dependency, zod, with which it checks its config. Your schema of the values may come from zod or from any
-other library that implements [Standard Schema](https://standardschema.dev), such as Valibot or ArkType.
+ASC needs one package, zod, with which it checks its config. zod is a peer dependency: ASC uses the zod of your
+application and brings no second copy of it.
+
+- Your application has zod 3.25.1 or newer, or any zod 4: ASC uses that zod. There is nothing to do.
+- Your application has no zod: npm installs the newest zod 4 together with ASC. A package manager that does not
+  install peer dependencies by itself reports that zod is missing. Then install it: `npm install zod`.
+- Your application has a zod older than 3.25.1: npm does not install ASC, and its error names the two versions.
+  Update zod first.
+
+Every pull request tests ASC with zod 3.25.1, 3.25.76, 4.0.0 and the newest zod 4.
+
+Your schema of the values may come from zod or from any other library that implements
+[Standard Schema](https://standardschema.dev), such as Valibot or ArkType. The types of ASC use no type of zod.
 
 ## Basic Usage
 
@@ -250,6 +261,12 @@ Things to do:
 - `npm run test:real` builds the package and runs it for real on your machine, with `require` and with `import`: get,
   set and clear through a layer and a source, the schema, the expiry of memory, and a process that exits by itself
   while a value is still in memory.
+- `npm run test:zod` tests ASC with each zod version that has a folder in `test/zod`: the oldest zod 3 and the oldest
+  zod 4 that `peerDependencies` in `package.json` allows, and the newest zod 3. Every other test uses the newest
+  zod 4, which `package-lock.json` pins. Each folder is an application with one zod version, pinned by its own lock
+  file. For each one the script installs that zod, puts the packed ASC next to it, runs the package for real, and
+  then runs the unit tests with that zod. To test one more version, add a folder for it. When you change the range
+  in `peerDependencies`, move the folders of the oldest versions with it.
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them, with the
   files in `test/consumer`: one loads ASC with `require`, one with `import`. `test/consumer/misuse` holds wrong uses,
   each marked `// does not compile:`, and `lint/must-not-compile.mts` fails unless the compiler reports an error on
@@ -287,7 +304,7 @@ workflow built it, from which commit. To check that a package was built by the r
    and macOS. So does a real run: the package is built and packed once, on the latest LTS version, as it is
    published. That one package is then installed and run on each supported version, on Linux (x86 and arm64) and
    macOS (Apple silicon and Intel). Every check that a pull request runs has to pass before the merge: lint, the type
-   check, the tests, the real runs, CodeQL, the dependency review and npm audit. Before the package is published, the
+   check, the tests, the real runs, the zod versions, CodeQL, the dependency review and npm audit. Before the package is published, the
    release packs it from the tag. When the tag has the same code as the commit whose checks passed, and the package
    is the same, byte for byte, as the one those real runs installed, that package is published. Otherwise the real
    runs on Linux are repeated with the package built from the tag. The last job of CI writes into the summary of the
@@ -305,6 +322,6 @@ workflow built it, from which commit. To check that a package was built by the r
 6. Every other open pull request is rebuilt on the new `main` and gets its next version.
 
 A pull request from Dependabot needs no scope line. It counts as a revision, and it is merged and released by itself
-once every check passes. The one exception is a major update of a runtime dependency (an entry under `dependencies` in
-`package.json`): users of the package install those, so it waits for a maintainer to merge it through the Merge
-workflow.
+once every check passes. The one exception is an update of what users of the package install with it: a major update
+of an entry under `dependencies` in `package.json`, or any change of a range under `peerDependencies`. It waits for a
+maintainer to merge it through the Merge workflow.

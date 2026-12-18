@@ -38,6 +38,7 @@
     "test-watch": "vitest",
     "test": "vitest run --coverage",
     "test:real": "npm run build && node test/real/run.mts .",
+    "test:zod": "sh test/zod/run.sh",
     "prepack": "npm run build",
     "prepare": "husky"
   },
@@ -55,8 +56,8 @@
     "LICENSE",
     "README.md"
   ],
-  "dependencies": {
-    "zod": "4.6.7"
+  "peerDependencies": {
+    "zod": "^3.25.1 || ^4.0.0"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

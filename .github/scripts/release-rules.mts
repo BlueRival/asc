@@ -40,6 +40,7 @@ const manifestSchema = z
   .object({
     version: textSchema,
     dependencies: z.record(textSchema, textSchema).readonly().optional(),
+    peerDependencies: z.record(textSchema, textSchema).readonly().optional(),
   })
   .readonly();
 
@@ -218,26 +219,46 @@ function byCharacters(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
+type Ranges = Readonly<Record<string, string>>;
+
+// The names in either list whose two ranges differ by the given measure. A name that only
+// one list has differs.
+function differing(
+  before: Ranges,
+  after: Ranges,
+  measure: (range: string) => string,
+): readonly string[] {
+  const names = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+  return names.filter(name => {
+    const was = before[name];
+    const now = after[name];
+    return (
+      was === undefined || now === undefined || measure(was) !== measure(now)
+    );
+  });
+}
+
 /**
- * The runtime dependencies that differ in major version between two package.json contents,
+ * The runtime dependencies that two package.json contents give different versions to,
  * including one that only exists on one side. Users of the package install these, so such
- * an update can break them while the tests of the package still pass. Development
+ * an update can break them while the tests of the package still pass. A dependency counts
+ * when its major version differs. A peer dependency counts when its range differs at all:
+ * the range says which versions the application of a user may have. Development
  * dependencies are left out: users never install them.
  */
 export function majorRuntimeUpdates(
   base: Manifest,
   head: Manifest,
 ): readonly string[] {
-  const before = base.dependencies ?? {};
-  const after = head.dependencies ?? {};
-  const names = [
-    ...new Set([...Object.keys(before), ...Object.keys(after)]),
-  ].toSorted(byCharacters);
-  return names.filter(name => {
-    const was = before[name];
-    const now = after[name];
-    return (
-      was === undefined || now === undefined || majorOf(was) !== majorOf(now)
-    );
-  });
+  const own = differing(
+    base.dependencies ?? {},
+    head.dependencies ?? {},
+    majorOf,
+  );
+  const peers = differing(
+    base.peerDependencies ?? {},
+    head.peerDependencies ?? {},
+    range => range,
+  );
+  return [...new Set([...own, ...peers])].toSorted(byCharacters);
 }

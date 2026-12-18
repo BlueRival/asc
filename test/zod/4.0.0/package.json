@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "A user of ASC that has zod 4.0.0: the oldest zod 4.",
+  "dependencies": {
+    "zod": "4.0.0"
+  }
+}

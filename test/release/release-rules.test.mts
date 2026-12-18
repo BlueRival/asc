@@ -135,6 +135,7 @@ describe('highestVersion', () => {
 interface PackageFile {
   readonly version?: string;
   readonly dependencies?: Readonly<Record<string, string>>;
+  readonly peerDependencies?: Readonly<Record<string, string>>;
   readonly devDependencies?: Readonly<Record<string, string>>;
 }
 
@@ -212,6 +213,36 @@ describe('majorRuntimeUpdates', () => {
 
   it('reads a package without runtime dependencies', () => {
     assert.deepEqual(majorRuntimeUpdates(manifest({}), manifest({})), []);
+  });
+
+  it('names a peer dependency whose range changes at all, or that is added or removed', () => {
+    const peers = {
+      peerDependencies: { wide: '^3.25.1 || ^4.0.0', same: '^1.0.0', old: '2' },
+    };
+    const head = {
+      peerDependencies: {
+        wide: '^3.25.1 || ^4.0.0 || ^5.0.0',
+        same: '^1.0.0',
+        new: '1',
+      },
+    };
+
+    assert.deepEqual(majorRuntimeUpdates(manifest(peers), manifest(head)), [
+      'new',
+      'old',
+      'wide',
+    ]);
+  });
+
+  it('names a dependency once when it moves to the peer dependencies', () => {
+    const head = {
+      dependencies: { async: '^3.2.6' },
+      peerDependencies: { doublescore: '^1.0.2' },
+    };
+
+    assert.deepEqual(majorRuntimeUpdates(manifest(base), manifest(head)), [
+      'doublescore',
+    ]);
   });
 });
 

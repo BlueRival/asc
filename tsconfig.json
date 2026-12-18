@@ -39,6 +39,7 @@
     ".github/scripts/**/*.mts",
     "test/release/**/*.mts",
     "test/real/**/*.mts",
+    "test/zod/*.mts",
     "vitest.config.mts"
   ]
 }

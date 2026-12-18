@@ -1,9 +1,7 @@
 // Turns a value nothing has checked into a typed one, through a schema.
 
-import type { z } from 'zod';
-
-/** A value nothing has checked yet. Only a schema may turn it into a typed value. */
-export type Unchecked = Parameters<z.ZodType['parse']>[0];
+import type { z } from 'zod/v4';
+import type { Unchecked } from './schema';
 
 interface Problem {
   readonly path: readonly PropertyKey[];

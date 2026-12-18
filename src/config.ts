@@ -1,8 +1,8 @@
 // The config a caller passes to ASC: its schema, its defaults and its types.
 
-import { z } from 'zod';
-import { parseWith, type Unchecked } from './parse';
-import type { Schema } from './schema';
+import { z } from 'zod/v4';
+import { parseWith } from './parse';
+import type { Schema, Unchecked } from './schema';
 
 // The longest delay a Node.js timer holds. Above it, Node.js sets the delay to 1 ms.
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -67,11 +67,9 @@ export interface Settings<K, V> {
   readonly onError: OnError;
 }
 
-// zod checks that a value is a function. parse() would wrap it, so only success is used.
-const functionCheck = z.function();
-
+// Not z.function(): it is a schema only from zod 4.1.0, and its parse() wraps the function.
 function isFunction(value: Unchecked): boolean {
-  return functionCheck.safeParse(value).success;
+  return typeof value === 'function';
 }
 
 const functionSchema = z.custom<(...args: readonly never[]) => void>(

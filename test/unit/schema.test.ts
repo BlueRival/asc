@@ -17,9 +17,13 @@ describe('checkValue', () => {
   });
 
   it('lists every problem the schema found', async () => {
-    await assert.rejects(
-      checkValue(z.object({ a: z.string(), b: z.number() }), {}),
-      /does not match the schema: Invalid input: expected string, received undefined; Invalid input: expected number, received undefined/u,
-    );
+    const schema = z.object({
+      a: z.string({ message: 'a is not text' }),
+      b: z.number({ message: 'b is not a number' }),
+    });
+    await assert.rejects(checkValue(schema, {}), {
+      message:
+        'The value does not match the schema: a is not text; b is not a number',
+    });
   });
 });

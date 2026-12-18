@@ -1,8 +1,10 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
     include: ['test/**/*.test.{js,ts,mts}'],
+    // test/zod is run by "npm run test:zod", once for each zod version.
+    exclude: [...configDefaults.exclude, 'test/zod/**'],
     environment: 'node',
     globals: true,
     bail: 1,

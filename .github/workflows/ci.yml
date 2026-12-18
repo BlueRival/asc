@@ -116,11 +116,31 @@ jobs:
     if: needs.gate.outputs.run == 'true'
     uses: ./.github/workflows/real.yml
 
+  # ASC takes zod from the application that uses it: package.json names the versions it
+  # works with. Every other job runs the newest zod 4, which the lock file pins. This one
+  # runs the packed package and the unit tests with each zod version that has a folder in
+  # test/zod: the oldest zod 3 and the oldest zod 4 that package.json allows, and the newest
+  # zod 3.
+  zod:
+    name: Zod versions
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: npm run test:zod
+
   # The test time ratchet: how long this run took against the limit of .github/test-time.json,
   # in the summary of the run. Over the limit is a warning, never a failure.
   time:
     name: Test time
-    needs: [gate, test, real]
+    needs: [gate, test, real, zod]
     if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     permissions:
@@ -134,6 +154,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       # The script checks what it reads with zod, the one package the library itself needs.
+      # npm installs it with the library, as a peer dependency.
       - name: Install what the script needs
         run: npm ci --omit=dev --ignore-scripts
       - name: Measure

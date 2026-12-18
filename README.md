@@ -156,7 +156,8 @@ undefined when no layer has the key and none failed. Rejects with the last error
 least one failed.
 
 While a get of a key is running, each other get of the same key waits for it and gets the same result. Once it ends,
-the next get asks the layers again.
+the next get asks the layers again. So does a get that comes after a `set()` or `clear()` of the key started: it
+never waits for a lookup that is older than that call.
 
 ### asc.set(key, value)
 
@@ -166,6 +167,18 @@ Rejects when the value does not match the schema; no layer gets it then.
 ### asc.clear(key)
 
 Clears the key in each layer that has `clear`, in order, the memory layer first.
+
+### A set or clear while a get is running
+
+A get that finds a value in a slower layer sets it in the faster layers. That value can be older than a `set()` or
+`clear()` of the same key that ran during the get. So a get sets no value in a faster layer when a `set()` or
+`clear()` of its key ran at any moment of that get, in the same process.
+
+- The get still resolves to the value it found. Only the write to the faster layers is left out.
+- After `await asc.set(key, value)`, a get of that key resolves to what the layers hold now, never to the result
+  of a lookup that started before the set.
+- After `await asc.clear(key)`, no running get puts the cleared value back.
+- No call waits for another: `set()` and `clear()` never wait for a get, and a get never waits for them.
 
 ### Keys
 
@@ -196,8 +209,11 @@ rejects the call, and every get waiting for the same key.
 
 ### What ASC does not do
 
-A `set()` or `clear()` of a key while a get of that key is running can be undone by that get: when the get found the
-value in a slower layer, it then sets that value in the faster layers.
+- ASC does not put two writes to one layer in order. Two `set()` calls of one key that run at the same time both
+  reach each layer, and each layer keeps the one it handled last.
+- ASC does not tell other processes about a `set()` or `clear()`. The memory layer of another process keeps its
+  value until its `ttl` ends, and a get that is running in another process can still set an older value in a layer
+  that both processes share.
 
 ## Contribute
 

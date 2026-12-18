@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { z } from 'zod';
-import { ASC, type Config } from '../../src/index';
+import { ASC, type TrustedConfig } from '../../src/index';
 import {
   deferred,
   HeldLayer,
   hold,
   MockErrors,
   MockLayer,
-  MockSchema,
+  type Mode,
+  MODES,
+  cacheOf,
   MockSource,
   MockTimers,
 } from './mocks';
@@ -20,15 +21,16 @@ const NOT_AN_ERROR: Error = {
 };
 
 const NO_MEMORY = { disabled: true };
-const schema = z.string();
-const digits = z.string().regex(/^\d+$/u, 'only digits');
 
-function create(config: Omit<Config<string, string>, 'schema'>): {
+function create(
+  mode: Mode,
+  config: TrustedConfig<string, string>,
+): {
   readonly asc: ASC<string, string>;
   readonly timers: MockTimers;
 } {
   const timers = new MockTimers();
-  return { asc: new ASC({ schema, ...config }, timers), timers };
+  return { asc: cacheOf(mode, config, timers), timers };
 }
 
 async function fail(message: string): Promise<never> {
@@ -67,41 +69,18 @@ function heldSource(): {
   };
 }
 
-describe('ASC', () => {
-  it('hands each layer the key itself, not a copy', async () => {
-    const seen: object[] = [];
-    const key = { user: 'a', parts: ['b', { c: 'd' }] };
-    const layer = {
-      get: async (given: object): Promise<string> => {
-        seen.push(given);
-        return await Promise.resolve('value');
-      },
-      set: async (given: object): Promise<void> => {
-        seen.push(given);
-        await Promise.resolve();
-      },
-      clear: async (given: object): Promise<void> => {
-        seen.push(given);
-        await Promise.resolve();
-      },
-    };
-    const asc = new ASC({ schema, memory: NO_MEMORY, layers: [layer] });
-
-    await asc.set(key, 'value');
-    await asc.get(key);
-    await asc.clear(key);
-
-    assert.equal(seen.length, 3);
-    assert.ok(seen.every(given => given === key));
-  });
-
+describe.each(MODES)('ASC %s', mode => {
   it.each([
     ['without', true],
     ['with', false],
   ])('sets, gets and clears %s the memory layer', async (_name, disabled) => {
     const layers = [new MockLayer<string>(), new MockLayer<string>()];
     const source = new MockSource();
-    const { asc } = create({ memory: { disabled }, layers, get: source.get });
+    const { asc } = create(mode, {
+      memory: { disabled },
+      layers,
+      get: source.get,
+    });
 
     await asc.set('k', 'set value');
     assert.equal(await asc.get('k'), 'set value');
@@ -119,7 +98,7 @@ describe('ASC', () => {
     const first = new MockLayer<string>();
     const second = new MockLayer<string>();
     const source = new MockSource();
-    const { asc } = create({
+    const { asc } = create(mode, {
       memory: NO_MEMORY,
       layers: [first, second],
       get: source.get,
@@ -141,7 +120,10 @@ describe('ASC', () => {
 
   it('answers a second get of a key from memory until its time is up', async () => {
     const source = new MockSource();
-    const { asc, timers } = create({ memory: { ttl: 5000 }, get: source.get });
+    const { asc, timers } = create(mode, {
+      memory: { ttl: 5000 },
+      get: source.get,
+    });
 
     assert.equal(await asc.get('k'), 'k 1');
     assert.equal(await asc.get('k'), 'k 1');
@@ -154,7 +136,7 @@ describe('ASC', () => {
 
   it('asks the layers again after a get that found nothing or failed', async () => {
     const answers = [undefined, 'fail', 'found'];
-    const { asc } = create({
+    const { asc } = create(mode, {
       memory: NO_MEMORY,
       get: async () => {
         const answer = answers.shift();
@@ -172,7 +154,7 @@ describe('ASC', () => {
   it('makes one lookup for parallel gets of one key', async () => {
     const answer = deferred<string>();
     let calls = 0;
-    const { asc } = create({
+    const { asc } = create(mode, {
       memory: NO_MEMORY,
       get: async () => {
         calls += 1;
@@ -191,7 +173,7 @@ describe('ASC', () => {
     const failing = new MockLayer<string>(new Error('layer down'));
     const errors = new MockErrors();
     const source = new MockSource();
-    const { asc } = create({
+    const { asc } = create(mode, {
       memory: NO_MEMORY,
       layers: [failing],
       get: source.get,
@@ -217,7 +199,7 @@ describe('ASC', () => {
     const first = new Error('first');
     const source = new Error('source');
     const errors = new MockErrors();
-    const { asc } = create({
+    const { asc } = create(mode, {
       layers: [new MockLayer<string>(first)],
       get: async () => {
         await Promise.resolve();
@@ -242,7 +224,7 @@ describe('ASC', () => {
 
   it('rejects with the error itself when one layer failed and no layer has the key', async () => {
     const only = new Error('only');
-    const { asc } = create({
+    const { asc } = create(mode, {
       memory: NO_MEMORY,
       layers: [new MockLayer<string>(only), new MockLayer<string>()],
     });
@@ -250,53 +232,8 @@ describe('ASC', () => {
     await assert.rejects(asc.get('k'), (thrown: Error) => thrown === only);
   });
 
-  it('takes a value that does not match the schema as an error of its layer', async () => {
-    const corrupt = new MockLayer<string>();
-    corrupt.stored.set('k', 'not digits');
-    const errors = new MockErrors();
-    const asc = new ASC({
-      schema: digits,
-      memory: NO_MEMORY,
-      layers: [corrupt],
-      get: async () => await Promise.resolve('42'),
-      onError: errors.onError,
-    });
-
-    assert.equal(await asc.get('k'), '42');
-    assert.equal(corrupt.stored.get('k'), '42');
-    assert.deepEqual(errors.reported, [
-      {
-        message: 'The value does not match the schema: only digits',
-        failure: { operation: 'get', layer: 0 },
-      },
-    ]);
-  });
-
-  it('checks each value from outside once, and never a value from memory', async () => {
-    const checks = new MockSchema();
-    const source = new MockSource();
-    const asc = new ASC({ schema: checks, get: source.get }, new MockTimers());
-
-    await asc.set('a', 'set value');
-    assert.equal(await asc.get('a'), 'set value');
-    assert.equal(await asc.get('b'), 'b 1');
-    assert.equal(await asc.get('b'), 'b 1');
-
-    assert.equal(checks.checks, 2);
-  });
-
-  it('rejects a value that does not match the schema in set before it asks any layer', async () => {
-    const layer = new MockLayer<string>();
-    const asc = new ASC({ schema: digits, memory: NO_MEMORY, layers: [layer] });
-
-    await assert.rejects(asc.set('k', 'abc'), /only digits/u);
-    assert.equal(layer.sets, 0);
-    await asc.set('k', '7');
-    assert.equal(layer.stored.get('k'), '7');
-  });
-
   it('turns a thrown value that is not an Error into one', async () => {
-    const { asc } = create({
+    const { asc } = create(mode, {
       memory: NO_MEMORY,
       get: async () => {
         // A layer written in JavaScript can reject with a value that is not an Error.
@@ -310,45 +247,8 @@ describe('ASC', () => {
     });
   });
 
-  it('takes null as a value and undefined as a miss', async () => {
-    const asc = new ASC({
-      schema: z.string().nullable(),
-      memory: NO_MEMORY,
-      layers: [new MockLayer<string | null>()],
-      get: async () => await Promise.resolve(null),
-    });
-
-    assert.equal(await asc.get('k'), null);
-  });
-
-  it('rejects a key JSON cannot write before it asks any layer', async () => {
-    const layer = new MockLayer<string>();
-    const asc = new ASC({
-      schema,
-      memory: NO_MEMORY,
-      layers: [
-        {
-          get: async (_key: object) => await layer.get('k'),
-          set: async (_key: object) => {
-            await layer.set('k', 'v');
-          },
-          clear: async (_key: object) => {
-            await layer.clear('k');
-          },
-        },
-      ],
-    });
-    const cyclic: Record<string, object> = {};
-    cyclic['self'] = cyclic;
-
-    await assert.rejects(asc.get(cyclic), /cannot be written as JSON/u);
-    await assert.rejects(asc.set(cyclic, 'v'), /cannot be written as JSON/u);
-    await assert.rejects(asc.clear(cyclic), /cannot be written as JSON/u);
-    assert.deepEqual([layer.gets, layer.sets, layer.clears], [0, 0, 0]);
-  });
-
   it('rejects every waiting get when onError throws, and asks again on the next get', async () => {
-    const { asc } = create({
+    const { asc } = create(mode, {
       memory: NO_MEMORY,
       layers: [new MockLayer<string>(new Error('layer down'))],
       get: async () => await Promise.resolve('value'),
@@ -367,7 +267,7 @@ describe('ASC', () => {
   it('keeps the value of a set that ran during a get of the key', async () => {
     const layer = new MockLayer<string>();
     const source = heldSource();
-    const { asc } = create({ layers: [layer], get: source.get });
+    const { asc } = create(mode, { layers: [layer], get: source.get });
 
     const early = asc.get('k');
     await source.asked;
@@ -385,7 +285,7 @@ describe('ASC', () => {
   it('does not put back a value that a clear removed during a get of the key', async () => {
     const layer = new MockLayer<string>();
     const source = heldSource();
-    const { asc } = create({ layers: [layer], get: source.get });
+    const { asc } = create(mode, { layers: [layer], get: source.get });
 
     const early = asc.get('k');
     await source.asked;
@@ -400,7 +300,7 @@ describe('ASC', () => {
   it('leaves a newer lookup in place when an older lookup of the key ends', async () => {
     const answers = [deferred<string>(), deferred<string>()];
     let calls = 0;
-    const { asc } = create({
+    const { asc } = create(mode, {
       memory: NO_MEMORY,
       get: async () => {
         const answer = answers[calls];
@@ -427,7 +327,7 @@ describe('ASC', () => {
     const second = hold();
     const layer = new HeldLayer([first, second]);
     const source = new MockSource();
-    const { asc } = create({
+    const { asc } = create(mode, {
       memory: NO_MEMORY,
       layers: [layer],
       get: source.get,
@@ -452,7 +352,7 @@ describe('ASC', () => {
     const held = hold();
     const layer = new HeldLayer([held]);
     const answer = deferred<string>();
-    const { asc } = create({
+    const { asc } = create(mode, {
       memory: NO_MEMORY,
       layers: [layer],
       get: async () => await answer.promise,
@@ -476,7 +376,7 @@ describe('ASC', () => {
     const held = hold();
     const layer = new HeldLayer([held]);
     const source = heldSource();
-    const { asc } = create({ layers: [layer], get: source.get });
+    const { asc } = create(mode, { layers: [layer], get: source.get });
 
     const early = asc.get('k');
     await source.asked;
@@ -505,7 +405,7 @@ describe('ASC', () => {
       },
     };
     const source = new MockSource();
-    const { asc } = create({
+    const { asc } = create(mode, {
       memory: NO_MEMORY,
       layers: [layer],
       get: source.get,
@@ -517,5 +417,69 @@ describe('ASC', () => {
     });
 
     assert.deepEqual([await asc.get('k'), stored.get('k')], ['k 1', 'k 1']);
+  });
+});
+
+describe('ASC', () => {
+  it('hands each layer the key itself, not a copy', async () => {
+    const seen: object[] = [];
+    const key = { user: 'a', parts: ['b', { c: 'd' }] };
+    const layer = {
+      get: async (given: object): Promise<string> => {
+        seen.push(given);
+        return await Promise.resolve('value');
+      },
+      set: async (given: object): Promise<void> => {
+        seen.push(given);
+        await Promise.resolve();
+      },
+      clear: async (given: object): Promise<void> => {
+        seen.push(given);
+        await Promise.resolve();
+      },
+    };
+    const asc = new ASC<object, string>({ memory: NO_MEMORY, layers: [layer] });
+
+    await asc.set(key, 'value');
+    await asc.get(key);
+    await asc.clear(key);
+
+    assert.equal(seen.length, 3);
+    assert.ok(seen.every(given => given === key));
+  });
+
+  it('takes null as a value and undefined as a miss', async () => {
+    const asc = new ASC<string, string | null>({
+      memory: NO_MEMORY,
+      layers: [new MockLayer<string | null>()],
+      get: async () => await Promise.resolve(null),
+    });
+
+    assert.equal(await asc.get('k'), null);
+  });
+
+  it('rejects a key JSON cannot write before it asks any layer', async () => {
+    const layer = new MockLayer<string>();
+    const asc = new ASC<object, string>({
+      memory: NO_MEMORY,
+      layers: [
+        {
+          get: async (_key: object) => await layer.get('k'),
+          set: async (_key: object) => {
+            await layer.set('k', 'v');
+          },
+          clear: async (_key: object) => {
+            await layer.clear('k');
+          },
+        },
+      ],
+    });
+    const cyclic: Record<string, object> = {};
+    cyclic['self'] = cyclic;
+
+    await assert.rejects(asc.get(cyclic), /cannot be written as JSON/u);
+    await assert.rejects(asc.set(cyclic, 'v'), /cannot be written as JSON/u);
+    await assert.rejects(asc.clear(cyclic), /cannot be written as JSON/u);
+    assert.deepEqual([layer.gets, layer.sets, layer.clears], [0, 0, 0]);
   });
 });

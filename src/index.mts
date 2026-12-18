@@ -13,9 +13,9 @@ export type {
   MemoryConfig,
   OnError,
   Operation,
+  TrustedConfig,
+  ValidatedConfig,
   Cancel,
   Timers,
-  Schema,
-  SchemaIssue,
-  SchemaResult,
+  Validate,
 } from './index.js';

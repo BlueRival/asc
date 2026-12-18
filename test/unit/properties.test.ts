@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
 import { describe, it } from 'vitest';
-import { z } from 'zod';
 import { ASC } from '../../src/index';
 import { keyId } from '../../src/key';
 import { MockLayer, MockTimers } from './mocks';
@@ -33,8 +32,8 @@ describe('properties', () => {
         fc.boolean(),
         async (writes, disabled) => {
           const layer = new MockLayer<string>();
-          const asc = new ASC(
-            { schema: z.string(), memory: { disabled }, layers: [layer] },
+          const asc = new ASC<string, string>(
+            { memory: { disabled }, layers: [layer] },
             new MockTimers(),
           );
           const expected = new Map<string, string>();

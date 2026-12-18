@@ -1,8 +1,14 @@
 // Mocks of what ASC talks to: cache layers and timers. Nothing here waits for time to pass:
 // a test fires each timer itself.
 
-import type { CacheLayer, Failure } from '../../src/index';
-import type { Schema } from '../../src/schema';
+import {
+  ASC,
+  type CacheLayer,
+  type Failure,
+  type Operation,
+  type TrustedConfig,
+  type Validate,
+} from '../../src/index';
 import type { Timers } from '../../src/timers';
 
 interface Timer {
@@ -40,6 +46,8 @@ export class MockTimers implements Timers {
   }
 }
 
+const EVERY_OPERATION: readonly Operation[] = ['get', 'set', 'clear'];
+
 /** A cache layer that keeps values in a Map and counts the calls of each method. */
 export class MockLayer<V> implements CacheLayer<string, V> {
   readonly stored = new Map<string, V>();
@@ -47,35 +55,43 @@ export class MockLayer<V> implements CacheLayer<string, V> {
   sets = 0;
   clears = 0;
   readonly #failure: Error | undefined;
+  readonly #failing: readonly Operation[];
 
-  /** With a failure, every method throws it after it was counted. */
-  constructor(failure?: Error) {
+  /**
+   * With a failure, each method named in failing throws it after it was counted. Without
+   * failing, every method does.
+   */
+  constructor(
+    failure?: Error,
+    failing: readonly Operation[] = EVERY_OPERATION,
+  ) {
     this.#failure = failure;
+    this.#failing = failing;
   }
 
   async get(key: string): Promise<V | undefined> {
     this.gets += 1;
     await Promise.resolve();
-    this.#fail();
+    this.#fail('get');
     return this.stored.get(key);
   }
 
   async set(key: string, value: V): Promise<void> {
     this.sets += 1;
     await Promise.resolve();
-    this.#fail();
+    this.#fail('set');
     this.stored.set(key, value);
   }
 
   async clear(key: string): Promise<void> {
     this.clears += 1;
     await Promise.resolve();
-    this.#fail();
+    this.#fail('clear');
     this.stored.delete(key);
   }
 
-  #fail(): void {
-    if (this.#failure !== undefined) {
+  #fail(operation: Operation): void {
+    if (this.#failure !== undefined && this.#failing.includes(operation)) {
       throw this.#failure;
     }
   }
@@ -96,7 +112,11 @@ export class MockErrors {
   readonly reported: { readonly message: string; readonly failure: Failure }[] =
     [];
 
+  /** The errors themselves, in the order they came. */
+  readonly errors: Error[] = [];
+
   readonly onError = (error: Error, failure: Failure): void => {
+    this.errors.push(error);
     this.reported.push({ message: error.message, failure });
   };
 }
@@ -164,22 +184,45 @@ export class HeldLayer implements CacheLayer<string, string> {
   }
 }
 
-/**
- * A schema of a string that answers through a promise, as an async Standard Schema does,
- * and counts its checks.
- */
-export class MockSchema implements Schema<string> {
-  checks = 0;
+/** What MockValidate throws: an error class of its own, as a schema library has one. */
+export class NotText extends Error {
+  constructor() {
+    super('expected a text that is not empty');
+  }
+}
 
-  readonly '~standard': Schema<string>['~standard'] = {
-    version: 1,
-    vendor: 'mock',
-    validate: async value => {
-      this.checks += 1;
-      await Promise.resolve();
-      return typeof value === 'string'
-        ? { value }
-        : { issues: [{ message: 'expected a string' }] };
-    },
+/**
+ * A validate that counts its calls and keeps each error it threw. A value is a text with at
+ * least one character that is not a space. It returns the text without the spaces around
+ * it, so a test can see that ASC keeps what validate returns.
+ */
+export class MockValidate {
+  calls = 0;
+  readonly thrown: NotText[] = [];
+
+  readonly validate: Validate<string> = value => {
+    this.calls += 1;
+    if (typeof value !== 'string' || value.trim() === '') {
+      const error = new NotText();
+      this.thrown.push(error);
+      throw error;
+    }
+    return value.trim();
   };
+}
+
+/** A test that holds for a config with and without validate runs once for each mode. */
+export type Mode = 'with validate' | 'without validate';
+
+export const MODES: readonly Mode[] = ['without validate', 'with validate'];
+
+/** A cache of the config as the mode has it: as given, or with a MockValidate added. */
+export function cacheOf(
+  mode: Mode,
+  config: TrustedConfig<string, string>,
+  timers: Timers = new MockTimers(),
+): ASC<string, string> {
+  return mode === 'with validate'
+    ? new ASC({ ...config, validate: new MockValidate().validate }, timers)
+    : new ASC(config, timers);
 }

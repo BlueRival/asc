@@ -6,19 +6,18 @@ import {
   type Config,
   type OnError,
   type Operation,
+  type TrustedConfig,
+  type ValidatedConfig,
 } from './config';
 import { keyId } from './key';
 import { Memory } from './memory';
-import { checkValue, type Schema } from './schema';
 import { asError, combined } from './thrown';
 import { nodeTimers, type Timers } from './timers';
 
-// A layer and its position in config.layers. The memory layer holds only checked values,
-// so what it returns is not checked again.
+// A layer and its position in config.layers.
 interface Entry<K, V> {
   readonly layer: CacheLayer<K, V>;
   readonly position: number;
-  readonly checked: boolean;
 }
 
 // The first layer that had the key, and the error of each layer that failed before it.
@@ -45,7 +44,7 @@ const MEMORY_POSITION = -1;
 
 /** A cache of layers. K is the type of a key, V the type of a value. */
 export class ASC<K, V> {
-  readonly #schema: Schema<V>;
+  readonly #check: (value: V) => V;
   readonly #entries: readonly Entry<K, V>[];
   readonly #onError: OnError;
   // One lookup per key at a time: a get of a key that is being looked up waits for it.
@@ -55,21 +54,30 @@ export class ASC<K, V> {
   // How many sets and clears of a key are running now. A key with none has no entry.
   readonly #writing = new Map<string, number>();
 
-  /** Throws when the config is not valid. Tests pass their own timers. */
+  /**
+   * Without validate: the get of the config gives the type of a value, and nothing checks
+   * a value. Throws when the config is not valid. Tests pass their own timers.
+   */
+  constructor(config: TrustedConfig<K, V>, timers?: Timers);
+  /**
+   * With validate in the config: validate gives the type of a value, and checks each value.
+   * Throws when the config is not valid.
+   */
+  constructor(config: ValidatedConfig<K, V>, timers?: Timers);
   constructor(config: Config<K, V>, timers: Timers = nodeTimers) {
     const settings = parseConfig<K, V>(config);
     const entries = settings.layers.map((layer, position) => ({
       layer,
       position,
-      checked: false,
     }));
     const { disabled, ttl } = settings.memory;
+    // The memory layer holds only values that came through #check or a layer of the
+    // settings, so what it returns is not checked again.
     const memory = {
       layer: new Memory<K, V>(ttl, timers),
       position: MEMORY_POSITION,
-      checked: true,
     };
-    this.#schema = settings.schema;
+    this.#check = settings.check;
     this.#entries = disabled ? entries : [memory, ...entries];
     this.#onError = settings.onError;
   }
@@ -78,8 +86,8 @@ export class ASC<K, V> {
    * The value of the first layer that has the key, after each layer before it got the value.
    * Resolves to undefined when no layer has the key and none failed. Rejects when no layer
    * has the key and one failed: with that error, or with an AggregateError that holds each
-   * when more than one failed. A value that does not match the schema is an error of its
-   * layer.
+   * when more than one failed. A value that the validate of the config refuses is an error
+   * of its layer.
    */
   async get(key: K): Promise<V | undefined> {
     const id = keyId(key);
@@ -95,12 +103,13 @@ export class ASC<K, V> {
   }
 
   /**
-   * Checks the value, then sets it in each layer that has set, in order. A get of the key
-   * that is running keeps its answer, and no longer writes it to a layer.
+   * Sets the value in each layer that has set, in order. With a validate in the config, the
+   * value is what validate returns, and a value it refuses rejects with what it threw. A get
+   * of the key that is running keeps its answer, and no longer writes it to a layer.
    */
   async set(key: K, value: V): Promise<void> {
     const id = keyId(key);
-    const checked = await checkValue(this.#schema, value);
+    const checked = this.#check(value);
     await this.#write(id, 'set', async layer => {
       await layer.set?.(key, checked);
     });
@@ -191,7 +200,7 @@ export class ASC<K, V> {
     for (const [index, entry] of this.#entries.entries()) {
       try {
         // One layer after the other: a layer is asked only when the ones before it missed.
-        const value = await this.#ask(entry, key);
+        const value = await entry.layer.get(key);
         if (value !== undefined) {
           return { value, index, errors };
         }
@@ -202,14 +211,6 @@ export class ASC<K, V> {
       }
     }
     return { value: undefined, index: this.#entries.length, errors };
-  }
-
-  async #ask(entry: Entry<K, V>, key: K): Promise<V | undefined> {
-    const value = await entry.layer.get(key);
-    if (value === undefined || entry.checked) {
-      return value;
-    }
-    return await checkValue(this.#schema, value);
   }
 
   // Calls the method on each layer in order. A layer that throws is reported, not retried.

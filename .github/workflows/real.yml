@@ -1,7 +1,7 @@
 name: Real runs
 
 # Packs ASC as it is published, installs that package, and runs it for real: require and
-# import of the package, get, set and clear through a layer and a source, the schema check,
+# import of the package, get, set and clear through a layer and a source, the validate check,
 # the expiry of memory, and a process that exits by itself while a value is still in memory.
 # The package is built once, on the latest LTS version of Node.js, which .nvmrc names. It is
 # then run on each Node.js version that Node.js still supports, on Linux (x86 and arm64) and on

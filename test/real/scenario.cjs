@@ -5,18 +5,16 @@
 
 const assert = require('node:assert/strict');
 
-// A schema written by hand to the Standard Schema interface: ASC needs no particular
-// schema library.
-const text = {
-  '~standard': {
-    version: 1,
-    vendor: 'asc-real-run',
-    validate: value =>
-      typeof value === 'string'
-        ? { value }
-        : { issues: [{ message: 'not a string' }] },
-  },
-};
+// What the validate of this application throws: an error class of its own.
+class NotText extends Error {}
+
+// A validate written by hand: ASC needs no schema library.
+function text(value) {
+  if (typeof value !== 'string') {
+    throw new NotText('not a string');
+  }
+  return value;
+}
 
 function mapLayer(stored) {
   return {
@@ -48,13 +46,13 @@ async function getSetClear(ASC) {
   const asked = [];
   const failures = [];
   const asc = new ASC({
-    schema: text,
+    validate: text,
     // An hour: the process still exits at once, which run.mts checks.
     memory: { ttl: 3_600_000 },
     layers: [mapLayer(stored)],
     get: source(asked),
     onError: (error, failure) => {
-      failures.push({ ...failure, message: error.message });
+      failures.push({ ...failure, error });
     },
   });
 
@@ -74,24 +72,61 @@ async function getSetClear(ASC) {
   assert.equal(await asc.get('s'), 's from the source');
 
   assert.equal(await asc.get('bad'), 'bad from the source');
-  assert.deepEqual(failures, [
-    {
-      operation: 'get',
-      layer: 0,
-      message: 'The value does not match the schema: not a string',
-    },
-  ]);
+  // The error is the one validate threw, of its class, not an error of ASC.
+  assert.equal(failures.length, 1);
+  assert.deepEqual(
+    [failures[0].operation, failures[0].layer, failures[0].error.message],
+    ['get', 0, 'not a string'],
+  );
+  assert.ok(failures[0].error instanceof NotText);
   assert.equal(stored.get('bad'), 'bad from the source');
 
-  await assert.rejects(asc.set('n', 42), /does not match the schema/u);
+  await assert.rejects(asc.set('n', 42), NotText);
   assert.equal(stored.has('n'), false);
-  assert.throws(() => new ASC({ get: source([]) }), /schema/u);
+}
+
+// A validate that returns a promise is refused where it is used: in set and in get.
+async function asyncValidate(ASC) {
+  const asc = new ASC({
+    validate: async value => await Promise.resolve(text(value)),
+    get: source([]),
+  });
+  const refused = {
+    name: 'TypeError',
+    message:
+      'validate returned a promise. It must return the value itself, at once.',
+  };
+
+  await assert.rejects(asc.set('k', 'v'), refused);
+  await assert.rejects(asc.get('k'), refused);
+}
+
+// Without validate, ASC checks no value: it keeps and returns what it is given.
+async function unchecked(ASC) {
+  const stored = new Map([['odd', 42]]);
+  const asc = new ASC({ layers: [mapLayer(stored)], get: source([]) });
+
+  assert.equal(await asc.get('odd'), 42);
+  await asc.set('n', 42);
+  assert.equal(stored.get('n'), 42);
+}
+
+function refusedConfigs(ASC) {
+  assert.throws(() => new ASC({}), /has no layer to get a value from/u);
+  assert.throws(
+    () => new ASC({ schema: {}, get: source([]) }),
+    /schema: ASC has no such setting/u,
+  );
+  assert.throws(
+    () => new ASC({ validate: {}, get: source([]) }),
+    /validate: expected a function/u,
+  );
 }
 
 async function expiry(ASC) {
   const asked = [];
   const asc = new ASC({
-    schema: text,
+    validate: text,
     memory: { ttl: 20 },
     get: source(asked),
   });
@@ -109,6 +144,9 @@ async function expiry(ASC) {
 
 async function scenario(ASC) {
   await getSetClear(ASC);
+  await asyncValidate(ASC);
+  await unchecked(ASC);
+  refusedConfigs(ASC);
   await expiry(ASC);
 }
 

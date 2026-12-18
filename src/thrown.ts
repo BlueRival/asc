@@ -21,3 +21,13 @@ export function asError(thrown: Unchecked): Error {
     return new Error(NOT_SHOWN);
   }
 }
+
+/**
+ * The errors of one get as one Error: nothing for no error, the error itself for one, and
+ * for more an AggregateError that holds each, in the order given.
+ */
+export function combined(errors: readonly Error[]): Error | undefined {
+  return errors.length > 1
+    ? new AggregateError(errors, `${String(errors.length)} layers failed`)
+    : errors[0];
+}

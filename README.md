@@ -152,8 +152,13 @@ Throws when the config is not valid. The error lists every problem.
 ### asc.get(key)
 
 Resolves to the value of the first layer that has the key, after each layer before it got the value. Resolves to
-undefined when no layer has the key and none failed. Rejects with the last error when no layer has the key and at
-least one failed.
+undefined when no layer has the key and none failed.
+
+Rejects when no layer has the key and at least one failed:
+
+- One layer failed: with the error of that layer.
+- More than one failed: with an `AggregateError`. Its `errors` holds the error of each layer that failed, in the
+  order of the layers.
 
 While a get of a key is running, each other get of the same key waits for it and gets the same result. Once it ends,
 the next get asks the layers again. So does a get that comes after a `set()` or `clear()` of the key started: it

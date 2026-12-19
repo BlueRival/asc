@@ -19,6 +19,11 @@ name: Release queue
 # made, so nothing reaches main outside the queue. The rule set "main review" requires a
 # review from a code owner, and the release bot may skip that rule, and only that one, on a
 # pull request. Every trigger runs this file as main has it.
+#
+# The queue cannot push to a fork. For a pull request from a fork it pushes the approved
+# commit, put on main with its version commit, to the branch fork/<number> of this repository,
+# opens a pull request from that branch, merges that one, and closes the fork's pull request
+# with a link to it. The commits keep their authors.
 # The pull request's commits are only data here: no code from them runs while the bot's token
 # is in reach.
 on:
@@ -84,8 +89,10 @@ jobs:
             pull_request_target) number="$LABELED" approved_on="$LABELED_ON" ;;
             workflow_run)
               approved_on="$REVIEWED_ON"
-              number="$(gh api "repos/$REPO/commits/$REVIEWED_ON/pulls" \
-                --jq "[.[] | select(.state == \"open\" and .head.sha == \"$REVIEWED_ON\") | .number][0] // empty")"
+              # The open pull requests are searched, not the commit's: a commit of a fork
+              # is not in this repository's commit lists.
+              number="$(gh api "repos/$REPO/pulls?state=open" --paginate \
+                --jq ".[] | select(.head.sha == \"$REVIEWED_ON\") | .number" | head -n 1)"
               ;;
           esac
           if [ -z "$number" ]; then
@@ -106,13 +113,20 @@ jobs:
           gh pr view "$PULL_REQUEST" --repo "$REPO" \
             --json state,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName,body,title,author \
             > "$RUNNER_TEMP/pull-request.json"
-          open="$(jq -r '.state == "OPEN" and (.isDraft | not) and (.isCrossRepository | not)' "$RUNNER_TEMP/pull-request.json")"
+          open="$(jq -r '.state == "OPEN" and (.isDraft | not)' "$RUNNER_TEMP/pull-request.json")"
           if [ "$open" != true ]; then
-            echo "Not in the queue: the pull request is merged, closed, a draft, or from a fork."
+            echo "Not in the queue: the pull request is merged, closed, or a draft."
+          fi
+          fork="$(jq -r .isCrossRepository "$RUNNER_TEMP/pull-request.json")"
+          if [ "$fork" = true ]; then
+            head="fork/$PULL_REQUEST"
+          else
+            head="$(jq -r .headRefName "$RUNNER_TEMP/pull-request.json")"
           fi
           {
             echo "open=$open"
-            echo "head=$(jq -r .headRefName "$RUNNER_TEMP/pull-request.json")"
+            echo "fork=$fork"
+            echo "head=$head"
             echo "base=$(jq -r .baseRefName "$RUNNER_TEMP/pull-request.json")"
             echo "old=$(jq -r .headRefOid "$RUNNER_TEMP/pull-request.json")"
           } >> "$GITHUB_OUTPUT"
@@ -174,10 +188,11 @@ jobs:
           echo "Approved by $by."
           echo "by=$by" >> "$GITHUB_OUTPUT"
       # The pull request goes into its own folder, where only git reads it.
+      # A commit of a fork is fetched by the pull request's own ref in this repository.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.approved.outputs.by
         with:
-          ref: ${{ steps.pr.outputs.old }}
+          ref: ${{ steps.pr.outputs.fork == 'true' && format('refs/pull/{0}/head', steps.which.outputs.number) || steps.pr.outputs.old }}
           path: pull-request
           fetch-depth: 0
           token: ${{ steps.bot.outputs.token }}
@@ -192,9 +207,11 @@ jobs:
           TOOLS: ${{ github.workspace }}/tools/.github/scripts
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           BOT_NAME: ${{ steps.bot.outputs.app-slug }}[bot]
+          BY: ${{ steps.approved.outputs.by }}
           HEAD_BRANCH: ${{ steps.pr.outputs.head }}
           BASE_BRANCH: ${{ steps.pr.outputs.base }}
           OLD: ${{ steps.pr.outputs.old }}
+          FORK: ${{ steps.pr.outputs.fork }}
         run: |
           bot_id="$(gh api "/users/$BOT_NAME" --jq .id)"
           export BOT_EMAIL="$bot_id+$BOT_NAME@users.noreply.github.com"
@@ -208,6 +225,12 @@ jobs:
             export DEFAULT_SCOPE=revision DEFAULT_ENTRY
           fi
           git fetch -q --tags origin
+          # The fork's pull request may have moved since it was read: only the approved
+          # commit goes on.
+          if ! git cat-file -e "$OLD^{commit}" 2>/dev/null; then
+            echo "The branch moved after the approval: it needs a new approval."
+            exit 0
+          fi
           git checkout -q -B "$HEAD_BRANCH" "$OLD"
           scope="$(node "$TOOLS/change-scope.mts")"
           result="$(node "$TOOLS/set-version.mts" "$scope")"
@@ -219,11 +242,26 @@ jobs:
               exit 1
               ;;
           esac
-          # The lease fails when the branch moved since it was approved. That push needs a new
-          # approval, so this turn ends.
-          if ! git push --force-with-lease="refs/heads/$HEAD_BRANCH:$OLD" origin "HEAD:refs/heads/$HEAD_BRANCH"; then
-            echo "The branch moved after the approval: it needs a new approval."
-            exit 0
+          if [ "$FORK" = true ]; then
+            # The branch fork/<number> belongs to the queue: each turn replaces it.
+            git push --force origin "HEAD:refs/heads/$HEAD_BRANCH"
+            carrier="$(gh pr list --repo "$REPO" --head "$HEAD_BRANCH" --state open --json number --jq '.[0].number // empty')"
+            if [ -z "$carrier" ]; then
+              jq -r '.body' "$RUNNER_TEMP/pull-request.json" > "$RUNNER_TEMP/carrier-body.md"
+              printf '\n\nCarries #%s from a fork, as approved by %s.\n' "$PULL_REQUEST" "$BY" >> "$RUNNER_TEMP/carrier-body.md"
+              url="$(gh pr create --repo "$REPO" --base "$BASE_BRANCH" --head "$HEAD_BRANCH" \
+                --title "$(jq -r .title "$RUNNER_TEMP/pull-request.json")" --body-file "$RUNNER_TEMP/carrier-body.md")"
+              carrier="${url##*/}"
+            fi
+            echo "number=$carrier" >> "$GITHUB_OUTPUT"
+          else
+            # The lease fails when the branch moved since it was approved. That push needs a
+            # new approval, so this turn ends.
+            if ! git push --force-with-lease="refs/heads/$HEAD_BRANCH:$OLD" origin "HEAD:refs/heads/$HEAD_BRANCH"; then
+              echo "The branch moved after the approval: it needs a new approval."
+              exit 0
+            fi
+            echo "number=$PULL_REQUEST" >> "$GITHUB_OUTPUT"
           fi
           echo "tip=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Mark the commit to merge
@@ -244,7 +282,7 @@ jobs:
         if: steps.version.outputs.tip
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
-          PULL_REQUEST: ${{ steps.which.outputs.number }}
+          PULL_REQUEST: ${{ steps.version.outputs.number }}
           TIP: ${{ steps.version.outputs.tip }}
         run: |
           while true; do
@@ -281,6 +319,16 @@ jobs:
             fi
             sleep 20
           done
+      # The fork's pull request is done: its commits reached main through the queue's own.
+      - name: Close the fork's pull request
+        if: steps.wait.outputs.merged == 'true' && steps.pr.outputs.fork == 'true'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          PULL_REQUEST: ${{ steps.which.outputs.number }}
+          CARRIER: ${{ steps.version.outputs.number }}
+        run: |
+          gh pr close "$PULL_REQUEST" --repo "$REPO" --comment \
+            "Merged into main through #$CARRIER, with its version commit. Thank you."
       # A commit the queue left without merging it may not be merged outside the queue.
       - name: Unmark the commit
         if: always() && steps.version.outputs.tip && steps.wait.outputs.merged != 'true'

@@ -404,8 +404,9 @@ workflow built it, from which commit. To check that a package was built by the r
    the queue. The rule set `main review` requires a review from a code owner (`.github/CODEOWNERS`); the release bot
    may skip that one rule, on a pull request only, because the admin's approval let the pull request into the queue. A
    failed check, or a push to the branch, ends the turn; the pull request needs a new approval. The queue runs its own
-   code from `main` only, never code from the pull request. A pull request from a fork does not enter the queue: an
-   admin pushes its commits to a branch of this repository and opens a pull request from that branch.
+   code from `main` only, never code from the pull request. The queue cannot push to a fork, so for a pull request
+   from a fork it pushes the approved commit, with its version commit, to the branch `fork/<number>` of this
+   repository, merges a pull request from that branch, and closes the fork's pull request with a link to it.
 6. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
    Releases run one at a time, in the order of their tags. When GitHub cancels a job of a release or of CI because no
    runner took it, the Re-run workflow runs the failed jobs again, up to 3 attempts of the run in all. A release that

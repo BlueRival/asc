@@ -223,7 +223,9 @@ describe('set-version command line', () => {
     main(['minor'], env, { repo, now });
 
     assert.deepEqual(onTop(), ['Set version to 1.3.0', 'Add a']);
-    assert.ok(gitSucceeds(repo, ['merge-base', '--is-ancestor', 'main', 'HEAD']));
+    assert.ok(
+      gitSucceeds(repo, ['merge-base', '--is-ancestor', 'main', 'HEAD']),
+    );
     assert.equal(git(repo, ['status', '--porcelain']), '');
   });
 

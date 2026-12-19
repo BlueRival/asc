@@ -228,6 +228,9 @@ jobs:
   deploy-website:
     name: Ask bluerival.com to deploy
     needs: publish
+    # Only once publish succeeded. Without this condition the job is skipped whenever a job
+    # before publish was skipped, and the real runs are skipped in most releases.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     # The release is done. A signal that fails must not fail it: the daily deploy catches up.

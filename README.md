@@ -362,13 +362,20 @@ workflow built it, from which commit. To check that a package was built by the r
 2. The description has a section `## Change log`: a list with one item for each thing a user of ASC would notice. A
    change with nothing for users has one item that starts with `Internal:`. A description without the section, or
    with an empty one, fails the Change log check, which also shows the version a merge now would get.
-3. Pull requests are merged one at a time, through the release queue, in the order they entered it. A pull request
-   enters it when it is opened, marked ready, or pushed to; a draft waits until it is marked ready. At its turn, the
-   queue puts the branch on top of `main` as it is then, and adds one commit last. That commit sets the version in
-   `package.json` and `package-lock.json`, and writes the release, with its version, the day and those items, at the
-   top of `CHANGELOG.md` and of `site/pages/overview/history.md`, the release history of the home page. Do not set
-   the version or write those two files by hand. When the branch does not apply on `main`, the queue says so on the
-   pull request and moves on: rebase the branch on `main` and push.
+3. A pull request enters the release queue only when a maintainer (write or admin access) approves its current head
+   commit. Passing checks alone never merge anything. A maintainer approves a pull request in one of three ways:
+   - an approving review on GitHub;
+   - the label `release`, for a pull request the maintainer opened, because GitHub does not let the author of a pull
+     request approve it;
+   - Actions, Release queue, Run workflow, or `gh workflow run release-queue.yml -f pull_request=<number>`.
+
+   A push after the approval needs a new approval. Pull requests are merged one at a time, in the order they were
+   approved. At its turn, the queue puts the branch on top of `main` as it is then, and adds one commit last. That
+   commit sets the version in `package.json` and `package-lock.json`, and writes the release, with its version, the
+   day and those items, at the top of `CHANGELOG.md` and of `site/pages/overview/history.md`, the release history of
+   the home page. Do not set the version or write those two files by hand. When the branch does not apply on `main`,
+   the queue says so on the pull request and moves on: rebase the branch on `main`, push, and approve it again.
+
 4. Lint and the type check run on the latest LTS version of Node.js. The tests run on each supported version, on Linux
    and macOS. So does a real run: the package is built and packed once, on the latest LTS version, as it is
    published. That one package is then installed and run on each supported version, on Linux (x86 and arm64) and
@@ -379,20 +386,18 @@ workflow built it, from which commit. To check that a package was built by the r
    runs on Linux are repeated with the package built from the tag. The last job of CI writes into the summary of the
    run how long the run took, against the limit in `.github/test-time.json`. Over the limit is a warning, not a
    failure.
-5. The queue marks that commit with the check `Version`, the release bot approves the pull request, and the queue
-   waits until the required checks pass and the pull request is merged. Only then does the next pull request get its
-   turn. The rule set of `main` requires the approval and the check `Version`, which only the queue sets, so nothing
-   reaches `main` outside the queue. A failed check, or a push to the branch, ends the turn; the next push enters
-   the queue again. A pull request from a fork does not enter the queue: a maintainer pushes its commits to a branch
-   of this repository and opens a pull request from that branch.
+5. The queue marks that commit with the check `Version`, the release bot approves the pull request on behalf of the
+   maintainer who approved it, and the queue waits until the required checks pass and the pull request is merged.
+   Only then does the next pull request get its turn. The rule set of `main` requires the approval and the check
+   `Version`, which only the queue sets, so nothing reaches `main` outside the queue. A failed check, or a push to the
+   branch, ends the turn; the pull request needs a new approval. The queue runs its own code from `main` only, never
+   code from the pull request. A pull request from a fork does not enter the queue: a maintainer pushes its commits to
+   a branch of this repository and opens a pull request from that branch.
 6. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
    Releases run one at a time, in the order of their tags. When GitHub cancels a job of a release or of CI because no
    runner took it, the Re-run workflow runs the failed jobs again, up to 3 attempts of the run in all. A release that
    fails for any other reason is run again by hand: Actions, Release, Run workflow, or
    `gh workflow run release.yml -f tag=v<version>`.
 
-A pull request from Dependabot needs no scope line and no change log. It counts as a revision, its one change log item
-is `Internal:` and its title, and it is merged and released by itself
-once every check passes. The one exception is a major update of a runtime dependency (an entry under `dependencies` in
-`package.json`): users of the package install those, so it waits for a maintainer to put it in the release queue:
-Actions, Release queue, Run workflow, or `gh workflow run release-queue.yml -f pull_request=<number>`.
+A pull request from Dependabot needs no scope line and no change log. It counts as a revision, and its one change log
+item is `Internal:` and its title. Like every pull request, it waits for a maintainer's approval.

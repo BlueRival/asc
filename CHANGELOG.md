@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.9 - 2026-12-19
+
+- Internal: a pull request enters the release queue only after a maintainer approves it.
+
 ## 3.0.8 - 2026-12-19
 
 - Internal: Merge pull requests through a release queue, one at a time, with the version set right before each merge.

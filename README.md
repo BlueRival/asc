@@ -45,11 +45,11 @@ What changes for your code when you move from version 2:
 | The timers of the memory layer keep the process running until they end.                        | The timers of the memory layer do not keep the process running.                                                               |
 | Runs on Node.js 16.10.0 and newer.                                                             | Runs on Node.js 22.18.0 and newer.                                                                                            |
 
-### From 3.0 to 3.1
+### From 3.0.0, 3.0.1 or 3.0.2
 
-Versions 3.0.0 to 3.0.2 required a `schema` and installed zod. Do not use them: use 3.1.0 or newer.
+Versions 3.0.0 to 3.0.2 required a `schema` and installed zod. Do not use them: use 3.0.3 or newer.
 
-| Version 3.0                                                              | Version 3.1                                                                                    |
+| 3.0.0 to 3.0.2                                                           | 3.0.3 and newer                                                                                |
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `schema` is required.                                                    | `schema` is gone, and a config that has it throws. Pass `validate`, or nothing.                |
 | `schema: user`, with a schema of zod.                                    | `validate: value => user.parse(value)`                                                         |
@@ -60,11 +60,11 @@ Versions 3.0.0 to 3.0.2 required a `schema` and installed zod. Do not use them: 
 
 ## Versions and Support
 
-| Version       | Branch | npm tag  | What it gets                |
-| ------------- | ------ | -------- | --------------------------- |
-| 3.1 and newer | `main` | `latest` | New features and all fixes. |
-| 3.0           | none   | none     | Nothing. Move to 3.1.       |
-| 2 and older   | none   | none     | Nothing.                    |
+| Version         | Branch | npm tag  | What it gets                |
+| --------------- | ------ | -------- | --------------------------- |
+| 3.0.3 and newer | `main` | `latest` | New features and all fixes. |
+| 3.0.0 to 3.0.2  | none   | none     | Nothing. Move to 3.0.3.     |
+| 2 and older     | none   | none     | Nothing.                    |
 
 ## Install
 

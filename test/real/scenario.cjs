@@ -44,16 +44,12 @@ function source(asked) {
 async function getSetClear(ASC) {
   const stored = new Map([['bad', 42]]);
   const asked = [];
-  const failures = [];
   const asc = new ASC({
     validate: text,
     // An hour: the process still exits at once, which run.mts checks.
     memory: { ttl: 3_600_000 },
     layers: [mapLayer(stored)],
     get: source(asked),
-    onError: (error, failure) => {
-      failures.push({ ...failure, error });
-    },
   });
 
   const both = await Promise.all([asc.get('k'), asc.get('k')]);
@@ -71,18 +67,46 @@ async function getSetClear(ASC) {
   assert.equal(stored.has('s'), false);
   assert.equal(await asc.get('s'), 's from the source');
 
+  // A value in a layer that validate refuses: the source answers, and its value replaces it.
   assert.equal(await asc.get('bad'), 'bad from the source');
-  // The error is the one validate threw, of its class, not an error of ASC.
-  assert.equal(failures.length, 1);
-  assert.deepEqual(
-    [failures[0].operation, failures[0].layer, failures[0].error.message],
-    ['get', 0, 'not a string'],
-  );
-  assert.ok(failures[0].error instanceof NotText);
   assert.equal(stored.get('bad'), 'bad from the source');
 
+  // The error is the one validate threw, of its class, not an error of ASC.
   await assert.rejects(asc.set('n', 42), NotText);
   assert.equal(stored.has('n'), false);
+}
+
+// A layer that throws or holds a bad value does not have the key. Only the source can
+// fail a get: with what it threw, itself.
+async function failures(ASC) {
+  const down = new Error('the source is down');
+  const broken = {
+    get: async () => {
+      await Promise.resolve();
+      throw new Error('the layer is down');
+    },
+  };
+  const layers = [broken, mapLayer(new Map([['bad', 42]]))];
+  const failing = new ASC({
+    validate: text,
+    layers,
+    get: async () => {
+      await Promise.resolve();
+      throw down;
+    },
+  });
+  const empty = new ASC({
+    validate: text,
+    layers,
+    get: async () => {
+      await Promise.resolve();
+    },
+  });
+  const alone = new ASC({ validate: text, layers });
+
+  await assert.rejects(failing.get('bad'), thrown => thrown === down);
+  assert.equal(typeof (await empty.get('bad')), 'undefined');
+  assert.equal(typeof (await alone.get('bad')), 'undefined');
 }
 
 // A validate that returns a promise is refused where it is used: in set and in get.
@@ -154,6 +178,7 @@ async function scenario(ASC) {
   await getSetClear(ASC);
   await asyncValidate(ASC);
   await unchecked(ASC);
+  await failures(ASC);
   refusedConfigs(ASC);
   await expiry(ASC);
 }

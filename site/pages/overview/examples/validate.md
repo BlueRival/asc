@@ -1,6 +1,6 @@
 ## A checked answer {#checked}
 
-A store holds a price that is not a number. asc refuses it, says which layer returned it, loads the price from the source, and puts that price in the store.
+A store holds a price that is not a number. asc refuses it, loads the price from the source, and puts that price in the store.
 
 ```javascript Example of asc with validate
 import ASC from 'asc';
@@ -21,14 +21,10 @@ const prices = new ASC({
     },
   ],
   get: async () => 12,
-  onError: (error, { operation, layer }) => {
-    console.log(`${operation} in layer ${layer}: ${error.message}`);
-  },
 });
 
 console.log(await prices.get('tea'));
 console.log(store.get('tea'));
-// get in layer 0: a price is a number
 // 12
 // 12
 ```

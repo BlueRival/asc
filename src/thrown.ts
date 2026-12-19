@@ -1,5 +1,5 @@
-// What a cache layer threw. That can be any value, and reading the value can throw again, so
-// nothing in this file throws.
+// What JSON.stringify() threw for a key. That can be any value, and reading the value can
+// throw again, so nothing in this file throws.
 
 import { inspect } from 'node:util';
 import type { Unchecked } from './validate';
@@ -20,14 +20,4 @@ export function asError(thrown: Unchecked): Error {
   } catch {
     return new Error(NOT_SHOWN);
   }
-}
-
-/**
- * The errors of one get as one Error: nothing for no error, the error itself for one, and
- * for more an AggregateError that holds each, in the order given.
- */
-export function combined(errors: readonly Error[]): Error | undefined {
-  return errors.length > 1
-    ? new AggregateError(errors, `${String(errors.length)} layers failed`)
-    : errors[0];
 }

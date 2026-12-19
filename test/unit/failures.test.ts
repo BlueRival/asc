@@ -4,15 +4,26 @@
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
 import { describe, it } from 'vitest';
-import type { Operation } from '../../src/index';
 import {
   cacheOf,
-  MockErrors,
   MockLayer,
   MockSource,
   MockTimers,
   MODES,
+  type Operation,
 } from './mocks';
+
+// Typed as an Error, as a layer written in JavaScript may claim, but it is not one.
+const NOT_AN_ERROR: Error = {
+  name: 'NotAnError',
+  message: 'only looks like an Error',
+};
+
+// A source that does not have the key.
+async function miss(): Promise<undefined> {
+  await Promise.resolve();
+  return undefined;
+}
 
 const NO_MEMORY = { disabled: true };
 const POSITIONS = [0, 1, 2];
@@ -56,22 +67,14 @@ describe.each(MODES)('layers that fail, %s', mode => {
     'goes past layer %i when its get fails, answers from the source, and fills every layer',
     async position => {
       const layers = layersFailingAt([position], ['get']);
-      const errors = new MockErrors();
       const source = new MockSource();
       const asc = cacheOf(mode, {
         memory: NO_MEMORY,
         layers,
         get: source.get,
-        onError: errors.onError,
       });
 
       assert.equal(await asc.get('k'), 'k 1');
-      assert.deepEqual(errors.reported, [
-        {
-          message: `layer ${String(position)} failed`,
-          failure: { operation: 'get', layer: position },
-        },
-      ]);
       assert.deepEqual(
         layers.map(layer => [layer.gets, layer.stored.get('k')]),
         [
@@ -86,24 +89,16 @@ describe.each(MODES)('layers that fail, %s', mode => {
   it('answers from the first layer that has the key, past two that failed, and asks no layer after it', async () => {
     const layers = layersFailingAt([0, 1], ['get']);
     layers[2]?.stored.set('k', 'from the third');
-    const errors = new MockErrors();
+    const last = new MockLayer<string>(new Error('never asked'));
     const source = new MockSource();
     const asc = cacheOf(mode, {
       memory: NO_MEMORY,
-      layers: [...layers, new MockLayer<string>(new Error('never asked'))],
+      layers: [...layers, last],
       get: source.get,
-      onError: errors.onError,
     });
 
     assert.equal(await asc.get('k'), 'from the third');
-    assert.equal(source.calls, 0);
-    assert.deepEqual(
-      errors.reported.map(({ failure }) => failure),
-      [
-        { operation: 'get', layer: 0 },
-        { operation: 'get', layer: 1 },
-      ],
-    );
+    assert.deepEqual([last.gets, source.calls], [0, 0]);
     assert.deepEqual(
       layers.map(layer => layer.stored.get('k')),
       ['from the third', 'from the third', 'from the third'],
@@ -112,47 +107,47 @@ describe.each(MODES)('layers that fail, %s', mode => {
 
   it('rejects with the error of the source itself when only the source failed, and fills nothing', async () => {
     const layers = layersFailingAt([], []);
-    const errors = new MockErrors();
-    const asc = cacheOf(
-      mode,
-      { layers, get: failingSource, onError: errors.onError },
-      new MockTimers(),
-    );
+    const asc = cacheOf(mode, { layers, get: failingSource }, new MockTimers());
 
     await assert.rejects(asc.get('k'), { message: 'the source failed' });
-    assert.deepEqual(errors.reported, [
-      {
-        message: 'the source failed',
-        failure: { operation: 'get', layer: 3 },
-      },
-    ]);
     assert.deepEqual(
       layers.map(layer => layer.sets),
       [0, 0, 0],
     );
   });
 
-  it('rejects with the error of each layer and of the source, in order, when all of them failed', async () => {
-    const errors = new MockErrors();
+  it('rejects with the error of the source alone when every layer and the source failed', async () => {
     const asc = cacheOf(mode, {
       memory: NO_MEMORY,
       layers: layersFailingAt(POSITIONS, ['get']),
       get: failingSource,
-      onError: errors.onError,
     });
 
     await assert.rejects(asc.get('k'), {
-      name: 'AggregateError',
-      message: '4 layers failed',
+      name: 'Error',
+      message: 'the source failed',
     });
-    assert.deepEqual(
-      errors.reported.map(({ message, failure }) => [message, failure.layer]),
-      [
-        ['layer 0 failed', 0],
-        ['layer 1 failed', 1],
-        ['layer 2 failed', 2],
-        ['the source failed', 3],
-      ],
+  });
+
+  it('resolves to undefined when layers failed and nothing has the key, with a source and without one', async () => {
+    const layers = layersFailingAt([0, 1], ['get']);
+    const withSource = cacheOf(mode, { memory: NO_MEMORY, layers, get: miss });
+    const withoutSource = cacheOf(mode, { memory: NO_MEMORY, layers });
+
+    assert.equal(await withSource.get('k'), undefined);
+    assert.equal(await withoutSource.get('k'), undefined);
+  });
+
+  it('rejects with the value itself when what the source threw is not an Error', async () => {
+    const asc = cacheOf(mode, {
+      memory: NO_MEMORY,
+      // A layer written in JavaScript can reject with a value that is not an Error.
+      get: async () => await Promise.reject(NOT_AN_ERROR),
+    });
+
+    await assert.rejects(
+      asc.get('k'),
+      (thrown: Error) => thrown === NOT_AN_ERROR,
     );
   });
 
@@ -160,12 +155,7 @@ describe.each(MODES)('layers that fail, %s', mode => {
     'sets the value in the other layers when the set of layer %i fails, and resolves',
     async position => {
       const layers = layersFailingAt([position], ['set']);
-      const errors = new MockErrors();
-      const asc = cacheOf(mode, {
-        memory: NO_MEMORY,
-        layers,
-        onError: errors.onError,
-      });
+      const asc = cacheOf(mode, { memory: NO_MEMORY, layers });
 
       await asc.set('k', 'set value');
 
@@ -173,12 +163,6 @@ describe.each(MODES)('layers that fail, %s', mode => {
         layers.map(layer => layer.stored.get('k')),
         POSITIONS.map(at => (at === position ? undefined : 'set value')),
       );
-      assert.deepEqual(errors.reported, [
-        {
-          message: `layer ${String(position)} failed`,
-          failure: { operation: 'set', layer: position },
-        },
-      ]);
     },
   );
 
@@ -186,12 +170,7 @@ describe.each(MODES)('layers that fail, %s', mode => {
     'clears the key in the other layers when the clear of layer %i fails, and resolves',
     async position => {
       const layers = layersFailingAt([position], ['clear']);
-      const errors = new MockErrors();
-      const asc = cacheOf(mode, {
-        memory: NO_MEMORY,
-        layers,
-        onError: errors.onError,
-      });
+      const asc = cacheOf(mode, { memory: NO_MEMORY, layers });
       await asc.set('k', 'set value');
 
       await asc.clear('k');
@@ -200,27 +179,13 @@ describe.each(MODES)('layers that fail, %s', mode => {
         layers.map(layer => layer.stored.has('k')),
         POSITIONS.map(at => at === position),
       );
-      assert.deepEqual(errors.reported, [
-        {
-          message: `layer ${String(position)} failed`,
-          failure: { operation: 'clear', layer: position },
-        },
-      ]);
     },
   );
 
   it('resolves a set and a clear when every layer failed, and still answers from memory', async () => {
-    const errors = new MockErrors();
+    const layers = layersFailingAt(POSITIONS, ['set', 'clear']);
     const source = new MockSource();
-    const asc = cacheOf(
-      mode,
-      {
-        layers: layersFailingAt(POSITIONS, ['set', 'clear']),
-        get: source.get,
-        onError: errors.onError,
-      },
-      new MockTimers(),
-    );
+    const asc = cacheOf(mode, { layers, get: source.get }, new MockTimers());
 
     await asc.set('k', 'set value');
     assert.equal(await asc.get('k'), 'set value');
@@ -228,17 +193,8 @@ describe.each(MODES)('layers that fail, %s', mode => {
     assert.equal(await asc.get('k'), 'k 1');
 
     assert.deepEqual(
-      errors.reported
-        .slice(0, 6)
-        .map(({ failure }) => [failure.operation, failure.layer]),
-      [
-        ['set', 0],
-        ['set', 1],
-        ['set', 2],
-        ['clear', 0],
-        ['clear', 1],
-        ['clear', 2],
-      ],
+      layers.map(layer => layer.clears),
+      [1, 1, 1],
     );
   });
 
@@ -246,13 +202,11 @@ describe.each(MODES)('layers that fail, %s', mode => {
     'answers a get when layer %i cannot be filled, and fills the others',
     async position => {
       const layers = layersFailingAt([position], ['set']);
-      const errors = new MockErrors();
       const source = new MockSource();
       const asc = cacheOf(mode, {
         memory: NO_MEMORY,
         layers,
         get: source.get,
-        onError: errors.onError,
       });
 
       assert.equal(await asc.get('k'), 'k 1');
@@ -260,36 +214,25 @@ describe.each(MODES)('layers that fail, %s', mode => {
         layers.map(layer => layer.stored.get('k')),
         POSITIONS.map(at => (at === position ? undefined : 'k 1')),
       );
-      assert.deepEqual(
-        errors.reported.map(({ failure }) => failure),
-        [{ operation: 'set', layer: position }],
-      );
     },
   );
 
   it('takes a method that throws at once as it takes one that rejects', async () => {
-    const errors = new MockErrors();
     const source = new MockSource();
     const asc = cacheOf(mode, {
       memory: NO_MEMORY,
       layers: [THROWS_AT_ONCE],
       get: source.get,
-      onError: errors.onError,
+    });
+    const alone = cacheOf(mode, {
+      memory: NO_MEMORY,
+      layers: [THROWS_AT_ONCE],
     });
 
     assert.equal(await asc.get('k'), 'k 1');
     await asc.set('k', 'set value');
     await asc.clear('k');
-
-    assert.deepEqual(
-      errors.reported.map(({ message }) => message),
-      [
-        'get threw at once',
-        'set threw at once',
-        'set threw at once',
-        'clear threw at once',
-      ],
-    );
+    assert.equal(await alone.get('k'), undefined);
   });
 
   it('asks a layer again on the next get after it failed', async () => {
@@ -336,26 +279,19 @@ describe.each(MODES)('layers that fail, %s', mode => {
             }
             return layer;
           });
-          const errors = new MockErrors();
           const source = new MockSource();
           const asc = cacheOf(mode, {
             memory: NO_MEMORY,
             layers,
             get: source.get,
-            onError: errors.onError,
           });
           const first = kinds.findIndex(({ fails, has }) => !fails && has);
-          const asked = first === -1 ? kinds : kinds.slice(0, first);
 
           assert.equal(
             await asc.get('k'),
             first === -1 ? 'k 1' : `from layer ${String(first)}`,
           );
           assert.equal(source.calls, first === -1 ? 1 : 0);
-          assert.equal(
-            errors.reported.length,
-            asked.filter(({ fails }) => fails).length,
-          );
         },
       ),
     );

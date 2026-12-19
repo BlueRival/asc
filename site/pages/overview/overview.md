@@ -14,7 +14,7 @@ When asc finds the answer in a slow layer, it puts a copy in the faster layers i
 
 ### Checks every answer
 
-You give asc a function that checks an answer. You write it by hand, or with Zod or a similar library. When a layer returns something else, asc tells you and asks the next layer.
+You give asc a function that checks an answer. You write it by hand, or with Zod or a similar library. When a layer returns something else, asc asks the next layer and replaces the bad answer.
 
 ### Needs nothing else
 

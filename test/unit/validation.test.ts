@@ -1,21 +1,14 @@
-// What ASC does with the validate of a config: when it calls it, what it keeps, and where
-// the error of a refused value goes, for a value of set, of each layer and of the source.
+// What ASC does with the validate of a config: when it calls it, what it keeps, and what a
+// refused value does, for a value of set, of each layer and of the source.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { ASC, type Validate } from '../../src/index';
-import {
-  MockErrors,
-  MockLayer,
-  MockSource,
-  MockTimers,
-  MockValidate,
-} from './mocks';
+import { MockLayer, MockSource, MockTimers, MockValidate } from './mocks';
 
 type Unchecked = Parameters<Validate<string>>[0];
 
 const NO_MEMORY = { disabled: true };
-const REFUSED = 'expected a text that is not empty';
 // A text that MockValidate refuses, as a layer may hold after another program wrote to it.
 const CORRUPT = ' ';
 
@@ -93,14 +86,12 @@ describe('ASC with validate', () => {
   it('without memory, checks the value of a layer on each get: another program may have changed it', async () => {
     const checks = new MockValidate();
     const layer = new MockLayer<string>();
-    const errors = new MockErrors();
     const source = new MockSource();
     const asc = new ASC({
       validate: checks.validate,
       memory: NO_MEMORY,
       layers: [layer],
       get: source.get,
-      onError: errors.onError,
     });
 
     await asc.set('k', 'set value');
@@ -110,9 +101,7 @@ describe('ASC with validate', () => {
 
     layer.stored.set('k', CORRUPT);
     assert.equal(await asc.get('k'), 'k 1');
-    assert.deepEqual(errors.reported, [
-      { message: REFUSED, failure: { operation: 'get', layer: 0 } },
-    ]);
+    assert.equal(checks.thrown.length, 1);
   });
 
   it('rejects a set with the error that validate threw, before it asks any layer', async () => {
@@ -157,26 +146,21 @@ describe('ASC with validate', () => {
   });
 
   it.each([0, 1, 2])(
-    'takes a value that validate refuses in layer %i as an error of that layer, and replaces it',
+    'goes past a value that validate refuses in layer %i, answers from the source, and replaces it',
     async position => {
       const checks = new MockValidate();
       const layers = three();
       layers[position]?.stored.set('k', CORRUPT);
-      const errors = new MockErrors();
       const source = new MockSource();
       const asc = new ASC({
         validate: checks.validate,
         memory: NO_MEMORY,
         layers,
         get: source.get,
-        onError: errors.onError,
       });
 
       assert.equal(await asc.get('k'), 'k 1');
-      assert.deepEqual(errors.reported, [
-        { message: REFUSED, failure: { operation: 'get', layer: position } },
-      ]);
-      assert.equal(errors.errors[0], checks.thrown[0]);
+      assert.equal(checks.thrown.length, 1);
       assert.deepEqual(
         layers.map(layer => layer.stored.get('k')),
         ['k 1', 'k 1', 'k 1'],
@@ -188,14 +172,12 @@ describe('ASC with validate', () => {
     const layers = three();
     layers[0]?.stored.set('k', CORRUPT);
     layers[2]?.stored.set('k', 'from the third');
-    const errors = new MockErrors();
     const source = new MockSource();
     const asc = new ASC({
       validate: new MockValidate().validate,
       memory: NO_MEMORY,
       layers,
       get: source.get,
-      onError: errors.onError,
     });
 
     assert.equal(await asc.get('k'), 'from the third');
@@ -208,24 +190,14 @@ describe('ASC with validate', () => {
         ['from the third', 0],
       ],
     );
-    assert.deepEqual(
-      errors.reported.map(({ failure }) => failure),
-      [{ operation: 'get', layer: 0 }],
-    );
   });
 
   it('rejects a get with the error that validate threw when it refuses the value of the source, and keeps nothing', async () => {
     const checks = new MockValidate();
     const layers = [new MockLayer<string>(), new MockLayer<string>()];
-    const errors = new MockErrors();
     const source = numbersUntil(2);
     const asc = new ASC(
-      {
-        validate: checks.validate,
-        layers,
-        get: source.get,
-        onError: errors.onError,
-      },
+      { validate: checks.validate, layers, get: source.get },
       new MockTimers(),
     );
 
@@ -233,9 +205,6 @@ describe('ASC with validate', () => {
       asc.get('k'),
       (thrown: Error) => thrown === checks.thrown[0],
     );
-    assert.deepEqual(errors.reported, [
-      { message: REFUSED, failure: { operation: 'get', layer: 2 } },
-    ]);
     assert.deepEqual(
       layers.map(layer => layer.sets),
       [0, 0],
@@ -245,33 +214,22 @@ describe('ASC with validate', () => {
     assert.equal(source.calls(), 2);
   });
 
-  it('rejects a get with every error, in the order of the layers, when validate refuses more than one value', async () => {
+  it('rejects a get with the error of validate for the value of the source alone when it refuses more than one value', async () => {
     const checks = new MockValidate();
     const layers = [new MockLayer<string>(), new MockLayer<string>()];
     layers[0]?.stored.set('k', CORRUPT);
     layers[1]?.stored.set('k', '');
-    const errors = new MockErrors();
     const asc = new ASC({
       validate: checks.validate,
       memory: NO_MEMORY,
       layers,
       get: numbersUntil(2).get,
-      onError: errors.onError,
     });
 
     const thrown = await rejection(asc.get('k'));
 
-    assert.ok(thrown instanceof AggregateError);
-    assert.equal(thrown.message, '3 layers failed');
     assert.equal(checks.thrown.length, 3);
-    assert.equal(thrown.errors.length, 3);
-    for (const [at, error] of checks.thrown.entries()) {
-      assert.equal(thrown.errors[at], error);
-    }
-    assert.deepEqual(
-      errors.reported.map(({ failure }) => failure.layer),
-      [0, 1, 2],
-    );
+    assert.equal(thrown, checks.thrown[2]);
   });
 
   it('goes past a layer that failed and a layer whose value validate refuses, to the source', async () => {
@@ -279,46 +237,34 @@ describe('ASC with validate', () => {
     const failing = new MockLayer<string>(down, ['get']);
     const corrupt = new MockLayer<string>();
     corrupt.stored.set('k', CORRUPT);
-    const errors = new MockErrors();
     const source = new MockSource();
     const asc = new ASC({
       validate: new MockValidate().validate,
       memory: NO_MEMORY,
       layers: [failing, corrupt],
       get: source.get,
-      onError: errors.onError,
     });
 
     assert.equal(await asc.get('k'), 'k 1');
-    assert.deepEqual(errors.reported, [
-      { message: 'layer down', failure: { operation: 'get', layer: 0 } },
-      { message: REFUSED, failure: { operation: 'get', layer: 1 } },
-    ]);
     assert.deepEqual(
       [failing.stored.get('k'), corrupt.stored.get('k')],
       ['k 1', 'k 1'],
     );
   });
 
-  it('rejects with the error of the layer and the error of validate when the source has no value', async () => {
-    const down = new Error('layer down');
+  it('resolves to undefined when a layer failed, validate refused the value of another, and the source has no value', async () => {
     const checks = new MockValidate();
     const corrupt = new MockLayer<string>();
     corrupt.stored.set('k', CORRUPT);
     const asc = new ASC({
       validate: checks.validate,
       memory: NO_MEMORY,
-      layers: [new MockLayer<string>(down), corrupt],
+      layers: [new MockLayer<string>(new Error('layer down')), corrupt],
       get: miss,
     });
 
-    const thrown = await rejection(asc.get('k'));
-
-    assert.ok(thrown instanceof AggregateError);
-    assert.equal(thrown.message, '2 layers failed');
-    assert.equal(thrown.errors.length, 2);
-    assert.equal(thrown.errors[0], down);
-    assert.equal(thrown.errors[1], checks.thrown[0]);
+    assert.equal(await asc.get('k'), undefined);
+    assert.equal(checks.thrown.length, 1);
   });
 
   it('does not call validate for a key that no layer has', async () => {
@@ -365,7 +311,7 @@ describe('ASC with validate', () => {
     assert.equal(source.calls(), 2);
   });
 
-  it('rejects a set with the value that validate threw, and a get with an Error that shows it', async () => {
+  it('rejects a set and a get with the value that validate threw, as it is, when that is not an Error', async () => {
     const asc = new ASC({
       validate: throwNotAnError,
       memory: NO_MEMORY,
@@ -376,21 +322,19 @@ describe('ASC with validate', () => {
       asc.set('k', 'value'),
       (thrown: Error) => thrown === NOT_AN_ERROR,
     );
-    await assert.rejects(asc.get('k'), {
-      message:
-        "a value that is not an Error was thrown: { name: 'NotAnError', message: 'not an Error' }",
-    });
+    await assert.rejects(
+      asc.get('k'),
+      (thrown: Error) => thrown === NOT_AN_ERROR,
+    );
   });
 
   it('refuses a validate that returns a promise, in set and in get', async () => {
     const layer = new MockLayer<Unchecked>();
-    const errors = new MockErrors();
     const asc = new ASC<string, Unchecked>({
       validate: later,
       memory: NO_MEMORY,
       layers: [layer],
       get: async () => await Promise.resolve('value'),
-      onError: errors.onError,
     });
     const refused = {
       name: 'TypeError',
@@ -401,10 +345,6 @@ describe('ASC with validate', () => {
     await assert.rejects(asc.set('k', 'value'), refused);
     assert.equal(layer.sets, 0);
     await assert.rejects(asc.get('k'), refused);
-    assert.deepEqual(
-      errors.reported.map(({ failure }) => failure),
-      [{ operation: 'get', layer: 1 }],
-    );
   });
 
   it('takes null as a value when validate returns it', async () => {

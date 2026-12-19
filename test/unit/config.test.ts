@@ -21,6 +21,7 @@ describe('parseConfig', () => {
     assert.equal(settings.layers.length, 2);
     assert.equal(settings.layers[0], layer);
     assert.equal(await settings.layers[1]?.get('k'), 'value');
+    assert.equal(settings.origin, true);
   });
 
   it('keeps a layer that is an instance of a class, with the methods of its class', () => {
@@ -32,7 +33,10 @@ describe('parseConfig', () => {
     }
     const layer = new Layer();
 
-    assert.equal(parseConfig({ layers: [layer] }).layers[0], layer);
+    const settings = parseConfig({ layers: [layer] });
+
+    assert.equal(settings.layers[0], layer);
+    assert.equal(settings.origin, false);
   });
 
   it('with validate, calls each method on the layer it was given', async () => {
@@ -98,13 +102,21 @@ describe('parseConfig', () => {
 
   it('refuses a key it does not know, which is most often a typing error', () => {
     assert.throws(
-      () => parseConfig({ get, memroy: {}, schema: {}, memory: { tll: 5 } }),
+      () =>
+        parseConfig({
+          get,
+          memroy: {},
+          schema: {},
+          onError: {},
+          memory: { tll: 5 },
+        }),
       {
         message:
           'The config of ASC is not valid:\n' +
           '  memory.tll: ASC has no such setting\n' +
           '  memroy: ASC has no such setting\n' +
-          '  schema: ASC has no such setting',
+          '  schema: ASC has no such setting\n' +
+          '  onError: ASC has no such setting',
       },
     );
   });
@@ -162,10 +174,10 @@ describe('parseConfig', () => {
     assert.throws(() => parseConfig({ layers: [layer] }), /layers\.0/u);
   });
 
-  it('refuses a get and an onError that are not functions', () => {
+  it('refuses a get that is not a function', () => {
     assert.throws(
-      () => parseConfig({ get: 'value', onError: 'log' }),
-      /get: .*\n.*onError: /u,
+      () => parseConfig({ get: 'value' }),
+      /get: expected a function/u,
     );
   });
 
@@ -217,13 +229,5 @@ describe('parseConfig', () => {
       () => parseConfig({ memory: { ttl: 1000 } }),
       /has no layer to get a value from/u,
     );
-  });
-
-  it('gives an onError that does nothing when none is given', () => {
-    const { onError } = parseConfig({ get });
-
-    assert.doesNotThrow(() => {
-      onError(new Error('x'), { operation: 'get', layer: 0 });
-    });
   });
 });

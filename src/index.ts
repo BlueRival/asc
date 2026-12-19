@@ -2,10 +2,7 @@ export { ASC, ASC as default } from './asc';
 export type {
   CacheLayer,
   Config,
-  Failure,
   MemoryConfig,
-  OnError,
-  Operation,
   TrustedConfig,
   ValidatedConfig,
 } from './config';

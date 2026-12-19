@@ -1,6 +1,6 @@
 // A user's file that loads asc with require. It is type checked, never run.
 
-import { ASC, type CacheLayer, type Failure } from 'asc';
+import { ASC, type CacheLayer } from 'asc';
 import { z } from 'zod';
 
 const userSchema = z.object({ id: z.string(), name: z.string() });
@@ -26,9 +26,6 @@ const cache = new ASC({
   layers: [new RedisLayer()],
   get: async (id: string): Promise<User> =>
     await Promise.resolve({ id, name: 'from the source' }),
-  onError: (error: Error, failure: Failure) => {
-    console.error(failure.operation, failure.layer, error.message);
-  },
 });
 
 async function main(): Promise<void> {

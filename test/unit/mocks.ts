@@ -4,8 +4,6 @@
 import {
   ASC,
   type CacheLayer,
-  type Failure,
-  type Operation,
   type TrustedConfig,
   type Validate,
 } from '../../src/index';
@@ -45,6 +43,9 @@ export class MockTimers implements Timers {
     }
   }
 }
+
+/** A method of a layer. */
+export type Operation = 'clear' | 'get' | 'set';
 
 const EVERY_OPERATION: readonly Operation[] = ['get', 'set', 'clear'];
 
@@ -104,20 +105,6 @@ export class MockSource {
   readonly get = async (key: string): Promise<string> => {
     this.calls += 1;
     return await Promise.resolve(`${key} ${String(this.calls)}`);
-  };
-}
-
-/** Collects what ASC reports through onError. */
-export class MockErrors {
-  readonly reported: { readonly message: string; readonly failure: Failure }[] =
-    [];
-
-  /** The errors themselves, in the order they came. */
-  readonly errors: Error[] = [];
-
-  readonly onError = (error: Error, failure: Failure): void => {
-    this.errors.push(error);
-    this.reported.push({ message: error.message, failure });
   };
 }
 

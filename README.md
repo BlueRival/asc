@@ -330,7 +330,15 @@ Things to do:
 - `npm run test:real` builds the package and runs it for real on your machine, with `require` and with `import`: get,
   set and clear through a layer and a source, `validate`, the expiry of memory, and a process that exits by itself
   while a value is still in memory. It also starts two processes that share one layer. Each makes three gets of one
-  key at the same time. The shared layer must be asked once by each process, and the source twice at most.
+  key at the same time. The shared layer must be asked once by each process, and the source twice at most. Last, it
+  runs each example of the home page: see the next point.
+- `site` is the folder of ASC's home page, https://bluerival.com/oss/asc. The website copies it from `main` once a
+  day. The website's repository describes its format, in `docs/oss-project-page.md`. Each `javascript` code block in
+  `site/pages/overview/examples` is a program that `npm run test:real` runs with the built package and no other
+  package. The lines of a block that start with `// ` are what it must print, and it must print nothing else. So an
+  example that needs another package, fails, or shows output it does not print fails the real run.
+- `CHANGELOG.md` and `site/pages/overview/history.md` list the releases. Only the release bot writes them: see
+  "Releases" below. Do not edit them by hand.
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them, with the
   files in `test/consumer`: one loads ASC with `require`, one with `import`. `test/consumer/misuse` holds wrong uses,
   each marked `// does not compile:`, and `lint/must-not-compile.mts` fails unless the compiler reports an error on
@@ -361,10 +369,15 @@ workflow built it, from which commit. To check that a package was built by the r
    - `change_scope: revision` for a fix, or a change users do not notice. 3.1.4 becomes 3.1.5.
    - `change_scope: minor` for a new feature that keeps existing code working. 3.1.4 becomes 3.2.0.
    - `change_scope: major` for a change that can break existing code. 3.1.4 becomes 4.0.0.
-2. The release bot adds a commit to the branch that sets that version in `package.json` and `package-lock.json`. Do
-   not set the version by hand. In a pull request from a fork the bot cannot push, so there the author sets it, and a
-   check says which version it must be.
-3. Lint and the type check run on the latest LTS version of Node.js. The tests run on each supported version, on Linux
+2. The description has a section `## Change log`: a list with one item for each thing a user of ASC would notice. A
+   change with nothing for users has one item that starts with `Internal:`. A description without the section, or
+   with an empty one, fails the Version check.
+3. The release bot adds a commit to the branch. It sets the version in `package.json` and `package-lock.json`, and
+   it writes the release, with its version, the day and those items, at the top of `CHANGELOG.md` and of
+   `site/pages/overview/history.md`, the release history of the home page. Do not set the version or write those two
+   files by hand. In a pull request from a fork the bot cannot push, so there the author does both, and a check says
+   which version and which text they must hold.
+4. Lint and the type check run on the latest LTS version of Node.js. The tests run on each supported version, on Linux
    and macOS. So does a real run: the package is built and packed once, on the latest LTS version, as it is
    published. That one package is then installed and run on each supported version, on Linux (x86 and arm64) and
    macOS (Apple silicon and Intel). Every check that a pull request runs has to pass before the merge: lint, the type
@@ -374,18 +387,19 @@ workflow built it, from which commit. To check that a package was built by the r
    runs on Linux are repeated with the package built from the tag. The last job of CI writes into the summary of the
    run how long the run took, against the limit in `.github/test-time.json`. Over the limit is a warning, not a
    failure.
-4. The release bot approves the pull request and merges it as soon as the required checks pass. The rule set of `main`
+5. The release bot approves the pull request and merges it as soon as the required checks pass. The rule set of `main`
    requires that approval. A draft waits until it is marked ready. A pull request from a fork is merged by a
    maintainer through the Merge workflow: Actions, Merge, Run workflow, or
    `gh workflow run merge.yml -f pull_request=<number>`.
-5. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
+6. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
    Releases run one at a time, in the order of their tags. When GitHub cancels a job of a release or of CI because no
    runner took it, the Re-run workflow runs the failed jobs again, up to 3 attempts of the run in all. A release that
    fails for any other reason is run again by hand: Actions, Release, Run workflow, or
    `gh workflow run release.yml -f tag=v<version>`.
-6. Every other open pull request is rebuilt on the new `main` and gets its next version.
+7. Every other open pull request is rebuilt on the new `main` and gets its next version.
 
-A pull request from Dependabot needs no scope line. It counts as a revision, and it is merged and released by itself
+A pull request from Dependabot needs no scope line and no change log. It counts as a revision, its one change log item
+is `Internal:` and its title, and it is merged and released by itself
 once every check passes. The one exception is a major update of a runtime dependency (an entry under `dependencies` in
 `package.json`): users of the package install those, so it waits for a maintainer to merge it through the Merge
 workflow.

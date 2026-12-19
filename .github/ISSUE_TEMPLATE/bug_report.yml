@@ -1,0 +1,33 @@
+name: Bug report
+description: ASC does something it should not.
+type: Bug
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The version of asc and of Node.js.
+      placeholder: asc 3.0.11, Node.js 26.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code
+      description: The shortest program that shows the problem, with its layers and its source.
+      render: typescript
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The output, or the error with its stack trace.
+    validations:
+      required: true

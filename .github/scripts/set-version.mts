@@ -1,15 +1,19 @@
 // Makes a pull request branch hold the version that follows the version of its target
-// branch, as a commit of its own. It commits and never pushes, so the caller decides when
-// the result is published.
+// branch, and that version's entries in the change log, as a commit of its own. It commits
+// and never pushes, so the caller decides when the result is published.
 //
 //   node set-version.mts <scope>           set the version (needs BOT_NAME and BOT_EMAIL)
 //   node set-version.mts --check <scope>   only fail when the branch holds another version
 //
-// BASE_REF names the target branch as this clone knows it. Run inside the repository.
+// BASE_REF names the target branch as this clone knows it. BODY is the description of the
+// pull request: its section "## Change log" lists the entries. DEFAULT_ENTRY is the entry
+// of an author that cannot write that section. Both are text that anyone can write, so they
+// travel in the environment and never in a command line. Run inside the repository.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { z } from 'zod';
 import {
   baseRefOf,
   botOf,
@@ -21,22 +25,54 @@ import {
 } from './git.mts';
 import {
   highestVersion,
+  holdsRelease,
   nextVersion,
   parseManifest,
   parseScope,
+  readChangeLog,
+  releaseSection,
+  withRelease,
+  type Release,
   type Scope,
 } from './release-rules.mts';
+import { parseWith } from './parse.mts';
 
-const FILES = ['package.json', 'package-lock.json'];
+const PACKAGE_FILES = ['package.json', 'package-lock.json'];
+
+// The two files that list the releases, newest first, and what each starts with. They hold
+// the same entries: CHANGELOG.md for a reader of the repository, and the release history of
+// the project's page on the website. Only this script writes them.
+const CHANGE_LOGS = [
+  { file: 'CHANGELOG.md', start: '# Change log\n' },
+  { file: 'site/pages/overview/history.md', start: '' },
+] as const;
+
+const FILES = [...PACKAGE_FILES, ...CHANGE_LOGS.map(each => each.file)];
+
+// Generous: longer than a description is, and longer than an entry is.
+const MAX_BODY_LENGTH = 100_000;
+const MAX_ENTRY_LENGTH = 1000;
+
+// Where the change log entries come from. A pull request without a description has an
+// empty BODY. The environment holds much more, which passes.
+const changeLogEnvironmentSchema = z.object({
+  BODY: z.string().max(MAX_BODY_LENGTH).default(''),
+  DEFAULT_ENTRY: z.string().max(MAX_ENTRY_LENGTH).default(''),
+});
 
 const USAGE = 'usage: set-version.mts [--check] <revision|minor|major>';
 
-/** What setVersion works on: a repository, its target branch, the scope, and the bot. */
+/**
+ * What setVersion works on: a repository, its target branch, the scope, the bot, the change
+ * log entries of the change, and the day, as yyyy-mm-dd.
+ */
 export interface VersionChange {
   readonly repo: string;
   readonly baseRef: string;
   readonly scope: Scope;
   readonly bot: Bot;
+  readonly entries: readonly string[];
+  readonly today: string;
 }
 
 /** What setVersion did: the version the branch holds, and whether that took a commit. */
@@ -86,16 +122,38 @@ function writeVersion(repo: string, version: string): void {
   });
 }
 
-/** Sets the version in both package files and commits them as the bot. */
+// The text of a change log in the working tree, or what it starts with when it is not there.
+function changeLogText(repo: string, file: string, start: string): string {
+  const path = join(repo, file);
+  return existsSync(path) ? readFileSync(path, 'utf8') : start;
+}
+
+// Writes the release into both change logs, as their newest release. A change log the
+// branch does not have yet is started.
+function writeChangeLogs(repo: string, release: Release): void {
+  for (const { file, start } of CHANGE_LOGS) {
+    const path = join(repo, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, withRelease(changeLogText(repo, file, start), release));
+  }
+}
+
+/**
+ * Sets the version in both package files, writes the release into both change logs, and
+ * commits them as the bot.
+ */
 export function setVersion({
   repo,
   baseRef,
   scope,
   bot,
+  entries,
+  today,
 }: VersionChange): VersionSet {
   const author = identity(bot);
   const version = wantedVersion(repo, baseRef, scope);
   writeVersion(repo, version);
+  writeChangeLogs(repo, { version, date: today, entries });
   git(repo, ['add', ...FILES]);
   if (gitSucceeds(repo, ['diff', '--cached', '--quiet', '--', ...FILES])) {
     return { version, committed: false };
@@ -112,8 +170,39 @@ export function setVersion({
   return { version, committed: true };
 }
 
-// Fails when the branch holds another version than the one it must hold.
-function checkVersion(repo: string, baseRef: string, scope: Scope): string {
+// Fails when a change log does not hold the release as its newest one, and shows it.
+function checkChangeLogs(
+  repo: string,
+  version: string,
+  entries: readonly string[],
+): void {
+  for (const { file, start } of CHANGE_LOGS) {
+    if (!holdsRelease(changeLogText(repo, file, start), version, entries)) {
+      const section = releaseSection({
+        version,
+        date: '<yyyy-mm-dd>',
+        entries,
+      });
+      throw new Error(
+        `${file} must hold this as its newest release, under the day of the change:\n${section}`,
+      );
+    }
+  }
+}
+
+/** What checkVersion checks a branch against. */
+interface Wanted {
+  readonly baseRef: string;
+  readonly scope: Scope;
+  readonly entries: readonly string[];
+}
+
+// Fails when the branch holds another version than the one it must hold, or when its
+// change logs do not hold that release.
+function checkVersion(
+  repo: string,
+  { baseRef, scope, entries }: Wanted,
+): string {
   const wanted = wantedVersion(repo, baseRef, scope);
   const have = currentVersion(repo);
   if (have !== wanted) {
@@ -123,6 +212,7 @@ function checkVersion(repo: string, baseRef: string, scope: Scope): string {
         `Run: npm version ${wanted} --no-git-tag-version`,
     );
   }
+  checkChangeLogs(repo, wanted, entries);
   return `version: ${wanted}`;
 }
 
@@ -134,26 +224,52 @@ function scopeOf(text?: string): Scope {
   return parseScope(text);
 }
 
-/** Does what the command line asks, in the repository at `repo`. Returns the line to print. */
+// The change log entries of the pull request. Throws when its description lists none.
+function entriesOf(environment: Environment): readonly string[] {
+  const input = parseWith(
+    changeLogEnvironmentSchema,
+    // Only the two variables, read by name: the rest of the environment may hold secrets.
+    {
+      BODY: environment['BODY'],
+      DEFAULT_ENTRY: environment['DEFAULT_ENTRY'],
+    },
+    'BODY or DEFAULT_ENTRY is not valid',
+  );
+  return readChangeLog(input.BODY, input.DEFAULT_ENTRY);
+}
+
+/** Where and when a command runs: the repository, and the moment of the call. */
+export interface Call {
+  readonly repo: string;
+  /** Its day, in UTC, is the day of the release. */
+  readonly now: Readonly<Date>;
+}
+
+/** Does what the command line asks, in the repository of the call. Returns the line to print. */
 export function main(
   args: readonly string[],
   environment: Environment,
-  repo: string,
+  { repo, now }: Call,
 ): string {
   const [first, second] = args;
   const baseRef = baseRefOf(environment);
   if (first === '--check') {
-    return checkVersion(repo, baseRef, scopeOf(second));
+    const scope = scopeOf(second);
+    const entries = entriesOf(environment);
+    return checkVersion(repo, { baseRef, scope, entries });
   }
   const scope = scopeOf(first);
   const bot = botOf(environment);
-  const result = setVersion({ repo, baseRef, scope, bot });
+  const entries = entriesOf(environment);
+  const today = now.toISOString().slice(0, 10);
+  const result = setVersion({ repo, baseRef, scope, bot, entries, today });
   return `version: ${result.version} (${result.committed ? 'committed' : 'unchanged'})`;
 }
 
 if (import.meta.main) {
   try {
-    console.log(main(process.argv.slice(2), process.env, process.cwd()));
+    const call = { repo: process.cwd(), now: new Date() };
+    console.log(main(process.argv.slice(2), process.env, call));
   } catch (caught) {
     if (!(caught instanceof Error)) {
       throw caught;

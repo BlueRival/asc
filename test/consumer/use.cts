@@ -21,7 +21,7 @@ class RedisLayer implements CacheLayer<string, User> {
 }
 
 const cache = new ASC({
-  schema: userSchema,
+  validate: value => userSchema.parse(value),
   memory: { ttl: 60_000 },
   layers: [new RedisLayer()],
   get: async (id: string): Promise<User> =>

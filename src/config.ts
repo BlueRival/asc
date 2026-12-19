@@ -1,8 +1,6 @@
-// The config a caller passes to ASC: its schema, its defaults and its types.
+// The config a caller passes to ASC: its settings, its defaults and its types.
 
-import { z } from 'zod';
-import { parseWith, type Unchecked } from './parse';
-import type { Schema } from './schema';
+import { checked, type Unchecked, type Validate } from './validate';
 
 // The longest delay a Node.js timer holds. Above it, Node.js sets the delay to 1 ms.
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -13,6 +11,13 @@ const INVALID = 'The config of ASC is not valid';
 const NO_LAYER =
   'The config of ASC has no layer to get a value from. Give layers, get, or both.';
 const FUNCTION = 'expected a function';
+const LAYER =
+  'expected an object with a get function, and set and clear functions if any';
+
+// The names of the settings. A config with any other name is refused: it is most often a
+// typing error.
+const SETTINGS = ['validate', 'memory', 'layers', 'get', 'onError'];
+const MEMORY_SETTINGS = ['disabled', 'ttl'];
 
 /**
  * One cache layer: where values are looked up and, when it has set and clear, kept. get
@@ -48,77 +53,226 @@ export interface Failure {
 /** Receives each error of a layer. ASC goes on to the next layer. */
 export type OnError = (error: Error, failure: Failure) => void;
 
-/** What a caller passes to new ASC(). */
-export interface Config<K, V> {
-  /** The schema of a value. Each value from set and from a layer is checked against it. */
-  readonly schema: Schema<V>;
+// What a validate may return, said where the compiler shows it: a value, never a promise and
+// never undefined. A validate that returns one of those does not fit its own type.
+type Returns<V> = 0 extends 1 & V
+  ? Unchecked
+  : [V] extends [PromiseLike<Unchecked>]
+    ? 'validate returns the value itself, never a promise'
+    : [V] extends [void]
+      ? 'validate returns the value or throws, never undefined'
+      : Unchecked;
+
+// The settings that a config has with and without validate. A layer never gives the type of
+// a value: it has to fit the type that validate, or the get of the config, gives.
+interface SharedConfig<K, V> {
   readonly memory?: MemoryConfig;
-  readonly layers?: readonly CacheLayer<K, V>[];
-  /** The last layer: the source of the values. The same as a layer with only get. */
-  readonly get?: CacheLayer<K, V>['get'];
+  readonly layers?: readonly CacheLayer<K, NoInfer<V>>[];
   readonly onError?: OnError;
 }
 
+/**
+ * A config with validate. validate gives the type of a value. It runs on each value of
+ * set(), and on each value that a layer or the get of the config returns.
+ */
+export interface ValidatedConfig<K, V> extends SharedConfig<K, V> {
+  /** Returns the value as ASC is to keep it, or throws. Never returns a promise. */
+  readonly validate: Returns<NoInfer<V>> & Validate<V>;
+  /**
+   * The last layer: the source of the values. validate checks what it resolves to, so it
+   * may resolve to a value of any type. undefined: the source does not have the key.
+   */
+  readonly get?: (key: K) => Promise<Unchecked>;
+}
+
+/**
+ * A config without validate: nothing checks a value. The get of the config gives the type
+ * of a value, and each layer is trusted to return that type.
+ */
+export interface TrustedConfig<K, V> extends SharedConfig<K, V> {
+  readonly validate?: undefined;
+  /** The last layer: the source of the values. The same as a layer with only get. */
+  readonly get?: CacheLayer<K, V>['get'];
+}
+
+/**
+ * What new ASC() takes: one of the two. A value of this type is passed as the one it is,
+ * so a function that hands a config on takes TrustedConfig or ValidatedConfig.
+ */
+export type Config<K, V> = TrustedConfig<K, V> | ValidatedConfig<K, V>;
+
 /** The config with its defaults filled in and get placed after the layers. */
 export interface Settings<K, V> {
-  readonly schema: Schema<V>;
+  /** The value of a set as ASC keeps it: what validate returns, or the value itself. */
+  readonly check: (value: V) => V;
   readonly memory: { readonly disabled: boolean; readonly ttl: number };
+  /** With validate, the get of each layer returns only a value that validate returned. */
   readonly layers: readonly CacheLayer<K, V>[];
   readonly onError: OnError;
 }
 
-// zod checks that a value is a function. parse() would wrap it, so only success is used.
-const functionCheck = z.function();
+/** A value whose fields can be read: the settings, or one of the objects in them. */
+type Fields = Readonly<Record<string, Unchecked>>;
 
-function isFunction(value: Unchecked): boolean {
-  return functionCheck.safeParse(value).success;
+function isObject(value: Unchecked): value is Fields {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const functionSchema = z.custom<(...args: readonly never[]) => void>(
-  isFunction,
-  FUNCTION,
-);
+function isFunction(value: Unchecked): boolean {
+  return typeof value === 'function';
+}
 
-// The caller's own objects are kept, not copied: a layer's methods may use its own state.
-// The shapes only check that the methods are there.
-const layerShape = z.looseObject({
-  get: functionSchema,
-  set: functionSchema.optional(),
-  clear: functionSchema.optional(),
-});
+function isAbsentOrFunction(value: Unchecked): boolean {
+  return value === undefined || isFunction(value);
+}
 
-const standardShape = z.looseObject({
-  '~standard': z.looseObject({
-    version: z.literal(1),
-    validate: functionSchema,
-  }),
-});
-
-const memorySchema = z
-  .strictObject({
-    disabled: z.boolean().default(false),
-    ttl: z.number().min(1).max(MAX_TIMEOUT_MS).default(DEFAULT_TTL_MS),
-  })
-  .prefault({});
-
-function layerSchema<K, V>() {
-  return z.custom<CacheLayer<K, V>>(
-    value => layerShape.safeParse(value).success,
-    'expected an object with a get function, and set and clear functions if any',
+// Only checks that the methods are there.
+function isLayer(value: Unchecked): boolean {
+  return (
+    isObject(value) &&
+    isFunction(value['get']) &&
+    isAbsentOrFunction(value['set']) &&
+    isAbsentOrFunction(value['clear'])
   );
 }
 
-function configSchema<K, V>() {
-  return z.strictObject({
-    schema: z.custom<Schema<V>>(
-      value => standardShape.safeParse(value).success,
-      'expected a Standard Schema version 1, such as a schema of zod',
+function isTtl(value: Unchecked): boolean {
+  return typeof value === 'number' && value >= 1 && value <= MAX_TIMEOUT_MS;
+}
+
+// One line when the check fails: where the problem is, then what is wrong.
+function unless(passes: boolean, problem: string): readonly string[] {
+  return passes ? [] : [problem];
+}
+
+function strangers(
+  fields: Fields,
+  known: readonly string[],
+): readonly string[] {
+  return Object.keys(fields)
+    .filter(key => !known.includes(key))
+    .map(key => `${key}: ASC has no such setting`);
+}
+
+function memoryProblems(memory: Unchecked): readonly string[] {
+  if (memory === undefined) {
+    return [];
+  }
+  if (!isObject(memory)) {
+    return ['memory: expected an object'];
+  }
+  const { disabled, ttl } = memory;
+  return [
+    ...unless(
+      disabled === undefined || typeof disabled === 'boolean',
+      'memory.disabled: expected true or false',
     ),
-    memory: memorySchema,
-    layers: z.array(layerSchema<K, V>()).readonly().default([]),
-    get: z.custom<CacheLayer<K, V>['get']>(isFunction, FUNCTION).optional(),
-    onError: z.custom<OnError>(isFunction, FUNCTION).optional(),
-  });
+    ...unless(
+      ttl === undefined || isTtl(ttl),
+      `memory.ttl: expected a number from 1 to ${String(MAX_TIMEOUT_MS)}`,
+    ),
+    ...strangers(memory, MEMORY_SETTINGS).map(problem => `memory.${problem}`),
+  ];
+}
+
+function layersProblems(layers: Unchecked): readonly string[] {
+  if (layers === undefined) {
+    return [];
+  }
+  if (!Array.isArray(layers)) {
+    return ['layers: expected an array'];
+  }
+  return layers.flatMap((layer: Unchecked, index) =>
+    unless(isLayer(layer), `layers.${String(index)}: ${LAYER}`),
+  );
+}
+
+// Every problem of a config, one line each. Empty when the config is valid.
+function problemsOf(config: Unchecked): readonly string[] {
+  if (!isObject(config)) {
+    return ['expected an object with the settings of ASC'];
+  }
+  return [
+    ...unless(isAbsentOrFunction(config['validate']), `validate: ${FUNCTION}`),
+    ...memoryProblems(config['memory']),
+    ...layersProblems(config['layers']),
+    ...unless(isAbsentOrFunction(config['get']), `get: ${FUNCTION}`),
+    ...unless(isAbsentOrFunction(config['onError']), `onError: ${FUNCTION}`),
+    ...strangers(config, SETTINGS),
+  ];
+}
+
+// The checks above looked at every field that the type Config names.
+function isConfig<K, V>(config: Unchecked): config is Config<K, V> {
+  return problemsOf(config).length === 0;
+}
+
+function memoryOf({
+  disabled = false,
+  ttl = DEFAULT_TTL_MS,
+}: MemoryConfig = {}): Settings<never, never>['memory'] {
+  return { disabled, ttl };
+}
+
+// A layer whose get resolves to a value that nothing has checked yet.
+interface UncheckedLayer<K, V> {
+  get(key: K): Promise<Unchecked>;
+  set?(key: K, value: V): Promise<void>;
+  clear?(key: K): Promise<void>;
+}
+
+// The layer with validate on what its get returns. It calls the methods on the layer it was
+// given, so a layer that is an instance of a class keeps its own state.
+function validated<K, V>(
+  layer: UncheckedLayer<K, V>,
+  validate: Validate<V>,
+): CacheLayer<K, V> {
+  return {
+    get: async key => {
+      const value = await layer.get(key);
+      return value === undefined ? undefined : checked(validate, value);
+    },
+    set: async (key, value) => {
+      await layer.set?.(key, value);
+    },
+    clear: async key => {
+      await layer.clear?.(key);
+    },
+  };
+}
+
+function withValidate<K, V>({
+  validate,
+  layers = [],
+  get,
+}: ValidatedConfig<K, V>): Pick<Settings<K, V>, 'check' | 'layers'> {
+  const all: readonly UncheckedLayer<K, V>[] =
+    get === undefined ? layers : [...layers, { get }];
+  return {
+    check: value => checked(validate, value),
+    layers: all.map(layer => validated(layer, validate)),
+  };
+}
+
+function same<V>(value: V): V {
+  return value;
+}
+
+// A new array: a change the caller makes to its own array later does not reach ASC.
+function trusted<K, V>({
+  layers = [],
+  get,
+}: TrustedConfig<K, V>): Pick<Settings<K, V>, 'check' | 'layers'> {
+  return {
+    check: same,
+    layers: get === undefined ? [...layers] : [...layers, { get }],
+  };
+}
+
+function hasValidate<K, V>(
+  config: Config<K, V>,
+): config is ValidatedConfig<K, V> {
+  return config.validate !== undefined;
 }
 
 function ignore(): void {
@@ -127,18 +281,19 @@ function ignore(): void {
 
 /** The settings of a config. Throws an error that lists every problem of the config. */
 export function parseConfig<K, V>(config: Unchecked): Settings<K, V> {
-  const parsed = parseWith(configSchema<K, V>(), config, INVALID);
-  const layers =
-    parsed.get === undefined
-      ? parsed.layers
-      : [...parsed.layers, { get: parsed.get }];
-  if (layers.length === 0) {
+  if (!isConfig<K, V>(config)) {
+    const problems = problemsOf(config).map(problem => `  ${problem}`);
+    throw new Error(`${INVALID}:\n${problems.join('\n')}`);
+  }
+  const values = hasValidate(config)
+    ? withValidate<K, V>(config)
+    : trusted<K, V>(config);
+  if (values.layers.length === 0) {
     throw new Error(NO_LAYER);
   }
   return {
-    schema: parsed.schema,
-    memory: parsed.memory,
-    layers,
-    onError: parsed.onError ?? ignore,
+    ...values,
+    memory: memoryOf(config.memory),
+    onError: config.onError ?? ignore,
   };
 }

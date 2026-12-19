@@ -1,0 +1,14 @@
+schema: 2
+name: asc
+type: npm-package
+released: true
+pronounced: ask
+categories: [running-apps, caching]
+mascot: elephant
+tag_line: asc makes your Node.js app faster, and it takes load off the systems your app depends on.
+summary: asc is a cache for Node.js. It makes your app faster, and it takes load off the systems your app depends on.
+repository: https://github.com/BlueRival/asc
+first_released: 2012
+requirements:
+  Node.js: 22.18 or newer
+license: MIT

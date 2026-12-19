@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import {
   highestVersion,
+  holdsRelease,
   majorRuntimeUpdates,
   nextVersion,
   parseManifest,
   parseScope,
   publishTag,
+  readChangeLog,
   readChangeScope,
   unpublishedPredecessor,
+  withRelease,
   type Manifest,
 } from '../../.github/scripts/release-rules.mts';
 
@@ -282,5 +285,151 @@ describe('unpublishedPredecessor', () => {
       ),
       undefined,
     );
+  });
+});
+
+const NO_LOG =
+  'Change log: missing. Add a section "## Change log" to the description, with one list ' +
+  'item for each thing a user would notice, or one item that starts with "Internal:".';
+
+describe('readChangeLog', () => {
+  it('reads the list items of the section, up to the next heading', () => {
+    const body = [
+      '## What changes',
+      '- not an entry',
+      '## Change log',
+      '',
+      '- Fixed: a get that never ended.',
+      '* Added: `validate`.',
+      '',
+      '## Change scope',
+      '- not an entry either',
+    ].join('\r\n');
+
+    assert.deepEqual(readChangeLog(body), [
+      'Fixed: a get that never ended.',
+      'Added: `validate`.',
+    ]);
+  });
+
+  it('joins the lines of an entry that is written over several lines', () => {
+    const body = '## Change log\n- One entry\n  on two lines.\n- Another.';
+
+    assert.deepEqual(readChangeLog(body), [
+      'One entry on two lines.',
+      'Another.',
+    ]);
+  });
+
+  it('ignores comments and code blocks in the section', () => {
+    const body = [
+      '## Change log',
+      '<!-- - an entry of the template -->',
+      '```',
+      '- an example',
+      '```',
+      '- Internal: nothing for users.',
+    ].join('\n');
+
+    assert.deepEqual(readChangeLog(body), ['Internal: nothing for users.']);
+  });
+
+  it.each([
+    ['without the section', '## What changes\n- A fix.'],
+    ['with an empty section', '## Change log\n\n## Change scope'],
+    ['with only an empty item', '## Change log\n- \n'],
+  ])('refuses a description %s', (_what, body) => {
+    assert.throws(() => readChangeLog(body), { message: NO_LOG });
+  });
+
+  it('refuses text in the section that is not a list item', () => {
+    assert.throws(() => readChangeLog('## Change log\nFixed a bug.'), {
+      message:
+        'Change log: every entry is a list item. Start each one with "- ".',
+    });
+  });
+
+  it('takes the default entry only when the section is missing', () => {
+    assert.deepEqual(readChangeLog('No section.', ' Internal: an update. '), [
+      'Internal: an update.',
+    ]);
+    assert.deepEqual(readChangeLog('## Change log\n- Mine.', 'Internal: x'), [
+      'Mine.',
+    ]);
+    assert.throws(() => readChangeLog('## Change log\n', 'Internal: x'), {
+      message: NO_LOG,
+    });
+    assert.throws(() => readChangeLog('No section.', '  '), {
+      message: NO_LOG,
+    });
+  });
+});
+
+describe('withRelease', () => {
+  const release = {
+    version: '1.3.0',
+    date: '2026-01-02',
+    entries: ['Added: a.', 'Fixed: b.'],
+  };
+  const section = '## 1.3.0 - 2026-01-02\n\n- Added: a.\n- Fixed: b.';
+  const older = '## 1.2.3 - 2025-12-01\n\n- Fixed: c.\n\n## 1.2.2 - 2025-11-01';
+
+  it('starts a text that has nothing yet', () => {
+    assert.equal(withRelease('', release), `${section}\n`);
+  });
+
+  it('puts the release under the title and above the older releases', () => {
+    assert.equal(
+      withRelease(`# Change log\n\n${older}\n`, release),
+      `# Change log\n\n${section}\n\n${older}\n`,
+    );
+  });
+
+  it('puts the release first in a text that starts with a release', () => {
+    assert.equal(
+      withRelease(`${older}\n`, release),
+      `${section}\n\n${older}\n`,
+    );
+  });
+
+  it('replaces the newest release when it has the same version', () => {
+    const before = `# Change log\n\n## 1.3.0 - 2026-01-01\n\n- Old text.\n\n${older}\n`;
+
+    assert.equal(
+      withRelease(before, release),
+      `# Change log\n\n${section}\n\n${older}\n`,
+    );
+    assert.equal(
+      withRelease(withRelease(before, release), release),
+      withRelease(before, release),
+    );
+  });
+
+  it('replaces a same version that is the only release', () => {
+    assert.equal(
+      withRelease('## 1.3.0 - 2026-01-01\n\n- Old text.\n', release),
+      `${section}\n`,
+    );
+  });
+});
+
+describe('holdsRelease', () => {
+  const text =
+    '# Change log\n\n## 1.3.0 - 2026-01-02\n\n- Added: a.\n- Fixed: b.\n\n## 1.2.3 - 2025-12-01\n\n- Fixed: c.\n';
+
+  it('is true for the newest release with the same entries, on any day', () => {
+    assert.equal(holdsRelease(text, '1.3.0', ['Added: a.', 'Fixed: b.']), true);
+  });
+
+  it.each([
+    ['another version', '1.3.1', ['Added: a.', 'Fixed: b.']],
+    ['an older release', '1.2.3', ['Fixed: c.']],
+    ['other entries', '1.3.0', ['Added: a.']],
+  ])('is false for %s', (_what, version, entries) => {
+    assert.equal(holdsRelease(text, version, entries), false);
+  });
+
+  it('is false for a text without a release', () => {
+    assert.equal(holdsRelease('# Change log\n', '1.3.0', ['Added: a.']), false);
   });
 });

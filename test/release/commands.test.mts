@@ -5,6 +5,8 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { git, type GitEnvironment } from '../../.github/scripts/git.mts';
@@ -291,11 +293,15 @@ describe('a release script that reads a repository, run as a command', () => {
   });
 
   it('set-version --check prints the version the branch holds', () => {
+    const release = '## 1.3.0 - 2026-01-02\n\n- Fixed: a.\n';
     write(repo, 'package.json', packageWith('1.3.0', {}));
+    write(repo, 'CHANGELOG.md', `# Change log\n\n${release}`);
+    mkdirSync(join(repo, 'site/pages/overview'), { recursive: true });
+    write(repo, 'site/pages/overview/history.md', release);
 
     const ran = run('set-version.mts', ['--check', 'minor'], {
       cwd: repo,
-      environment: { BASE_REF: 'main' },
+      environment: { BASE_REF: 'main', BODY: '## Change log\n- Fixed: a.' },
     });
 
     assert.deepEqual(ran, {

@@ -1,8 +1,9 @@
 name: Real runs
 
 # Packs ASC as it is published, installs that package, and runs it for real: require and
-# import of the package, get, set and clear through a layer and a source, the schema check,
-# the expiry of memory, and a process that exits by itself while a value is still in memory.
+# import of the package, get, set and clear through a layer and a source, the validate check,
+# the expiry of memory, a process that exits by itself while a value is still in memory, and
+# two processes that share one layer.
 # The package is built once, on the latest LTS version of Node.js, which .nvmrc names. It is
 # then run on each Node.js version that Node.js still supports, on Linux (x86 and arm64) and on
 # macOS (Apple silicon and Intel). Other workflows call this one.
@@ -89,9 +90,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: package
-      # Only what a user of the package gets: see the script. The script that does the runs
-      # needs no package, so nothing else is installed, and a package that was packed without
-      # zod fails here.
+      # Only what a user of the package gets: the files of the packed package, and no other
+      # package. The script that does the runs needs no package either, so a package that
+      # needs any other package fails its run.
       - name: Install the packed package
         run: sh test/real/install-package.sh asc-*.tgz
       - name: Run the package

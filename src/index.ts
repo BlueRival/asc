@@ -6,6 +6,8 @@ export type {
   MemoryConfig,
   OnError,
   Operation,
+  TrustedConfig,
+  ValidatedConfig,
 } from './config';
-export type { Schema, SchemaIssue, SchemaResult } from './schema';
+export type { Validate } from './validate';
 export type { Cancel, Timers } from './timers';

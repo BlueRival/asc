@@ -1,8 +1,9 @@
 name: Rules
 
-# Every pull request states the scope of its change in its description, and the release
-# bot sets the version in the branch from it, then approves and merges it once the required
-# checks pass. See "Releases" in README.md.
+# Every pull request states the scope of its change and its change log entries in its
+# description. The release bot sets the version in the branch from the scope, writes the
+# entries into the change logs, then approves and merges it once the required checks pass.
+# See "Releases" in README.md.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review]
@@ -24,10 +25,10 @@ jobs:
         with:
           # The latest LTS version of Node.js.
           node-version-file: .nvmrc
-      # The scripts check what they read with zod, the one package the library itself
-      # needs. No development package is installed, and no script of a package runs.
+      # The scripts check what they read with zod. Only zod is installed, from the lock file
+      # of .github/scripts: no development package, and no script of a package runs.
       - name: Install what the scripts need
-        run: npm ci --omit=dev --ignore-scripts
+        run: npm ci --prefix .github/scripts --ignore-scripts
       - name: Read change_scope from the description
         id: read
         env:
@@ -48,6 +49,12 @@ jobs:
     env:
       SCOPE: ${{ needs.scope.outputs.scope }}
       BASE_REF: target/${{ github.event.pull_request.base.ref }}
+      # The description lists the change log entries. A dependency bot cannot write that
+      # section: its update gets one entry, made of its title. Both are text that anyone can
+      # write, so they reach the script in the environment and never in a command line.
+      BODY: ${{ github.event.pull_request.body }}
+      DEFAULT_ENTRY: >-
+        ${{ github.event.pull_request.user.login == 'dependabot[bot]' && format('Internal: {0}', github.event.pull_request.title) || '' }}
     steps:
       # A commit pushed with the token of the workflow itself would not start the checks of
       # the pull request again. The bot's token does. A fork gets no bot.
@@ -69,10 +76,10 @@ jobs:
         with:
           # The latest LTS version of Node.js.
           node-version-file: .nvmrc
-      # The scripts check what they read with zod, the one package the library itself
-      # needs. No development package is installed, and no script of a package runs.
+      # The scripts check what they read with zod. Only zod is installed, from the lock file
+      # of .github/scripts: no development package, and no script of a package runs.
       - name: Install what the scripts need
-        run: npm ci --omit=dev --ignore-scripts
+        run: npm ci --prefix .github/scripts --ignore-scripts
       # The version counts from the package version and the release tags of the target
       # branch, so the tags come with it.
       - name: Target branch
@@ -80,6 +87,8 @@ jobs:
           BASE_REPO: ${{ github.server_url }}/${{ github.repository }}
           BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
         run: git fetch --tags "$BASE_REPO" "+refs/heads/$BASE_BRANCH:refs/remotes/target/$BASE_BRANCH"
+      # One commit holds the version and its entries in CHANGELOG.md and in the release
+      # history of the project's page on the website.
       - name: Set the version in the branch
         if: steps.bot.outputs.token
         env:

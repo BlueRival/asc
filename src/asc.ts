@@ -4,27 +4,26 @@ import {
   parseConfig,
   type CacheLayer,
   type Config,
-  type OnError,
-  type Operation,
   type TrustedConfig,
   type ValidatedConfig,
 } from './config';
 import { keyId } from './key';
 import { Memory } from './memory';
-import { asError, combined } from './thrown';
 import { nodeTimers, type Timers } from './timers';
 
-// A layer and its position in config.layers.
-interface Entry<K, V> {
-  readonly layer: CacheLayer<K, V>;
-  readonly position: number;
-}
-
-// The first layer that had the key, and the error of each layer that failed before it.
+// The first layer that had the key: its value, and its place among the layers.
 interface Found<V> {
   readonly value: V | undefined;
   readonly index: number;
-  readonly errors: readonly Error[];
+}
+
+// Asks a layer for a key. A get that throws at once gives a promise that rejects, as a get
+// that is async does.
+async function ask<K, V>(
+  layer: CacheLayer<K, V>,
+  key: K,
+): Promise<V | undefined> {
+  return await layer.get(key);
 }
 
 // One lookup of a key. The turn tells it from every other lookup of that key.
@@ -40,13 +39,10 @@ interface Pending<V> {
   readonly value: Promise<V | undefined>;
 }
 
-const MEMORY_POSITION = -1;
-
 /** A cache of layers. K is the type of a key, V the type of a value. */
 export class ASC<K, V> {
   readonly #check: (value: V) => V;
-  readonly #entries: readonly Entry<K, V>[];
-  readonly #onError: OnError;
+  readonly #layers: readonly CacheLayer<K, V>[];
   // One lookup per key at a time: a get of a key that is being looked up waits for it.
   // A set or clear of the key removes the entry, at its start and at its end, so a get that
   // comes after it starts a new lookup.
@@ -66,28 +62,20 @@ export class ASC<K, V> {
   constructor(config: ValidatedConfig<K, V>, timers?: Timers);
   constructor(config: Config<K, V>, timers: Timers = nodeTimers) {
     const settings = parseConfig<K, V>(config);
-    const entries = settings.layers.map((layer, position) => ({
-      layer,
-      position,
-    }));
     const { disabled, ttl } = settings.memory;
     // The memory layer holds only values that came through #check or a layer of the
     // settings, so what it returns is not checked again.
-    const memory = {
-      layer: new Memory<K, V>(ttl, timers),
-      position: MEMORY_POSITION,
-    };
+    const memory = new Memory<K, V>(ttl, timers);
     this.#check = settings.check;
-    this.#entries = disabled ? entries : [memory, ...entries];
-    this.#onError = settings.onError;
+    this.#layers = disabled ? settings.layers : [memory, ...settings.layers];
   }
 
   /**
    * The value of the first layer that has the key, after each layer before it got the value.
-   * Resolves to undefined when no layer has the key and none failed. Rejects when no layer
-   * has the key and one failed: with that error, or with an AggregateError that holds each
-   * when more than one failed. A value that the validate of the config refuses is an error
-   * of its layer.
+   * A layer that throws is passed over, and the next layer is asked. Resolves to undefined
+   * when no layer has the key and none threw. Rejects when no layer has the key and one
+   * threw: with what the last of them threw, as it was thrown. A value that the validate of
+   * the config refuses counts as its layer throwing what validate threw.
    */
   async get(key: K): Promise<V | undefined> {
     const id = keyId(key);
@@ -110,7 +98,7 @@ export class ASC<K, V> {
   async set(key: K, value: V): Promise<void> {
     const id = keyId(key);
     const checked = this.#check(value);
-    await this.#write(id, 'set', async layer => {
+    await this.#write(id, async layer => {
       await layer.set?.(key, checked);
     });
   }
@@ -121,7 +109,7 @@ export class ASC<K, V> {
    */
   async clear(key: K): Promise<void> {
     const id = keyId(key);
-    await this.#write(id, 'clear', async layer => {
+    await this.#write(id, async layer => {
       await layer.clear?.(key);
     });
   }
@@ -130,21 +118,18 @@ export class ASC<K, V> {
   // this write, so a lookup that runs at any moment of it fills no layer: see #mayFill.
   async #write(
     id: string,
-    operation: Operation,
     call: (layer: CacheLayer<K, V>) => Promise<void>,
   ): Promise<void> {
     this.#pending.delete(id);
     this.#writing.set(id, this.#writes(id) + 1);
-    try {
-      await this.#each(this.#entries, operation, call);
-    } finally {
-      this.#pending.delete(id);
-      const left = this.#writes(id) - 1;
-      if (left > 0) {
-        this.#writing.set(id, left);
-      } else {
-        this.#writing.delete(id);
-      }
+    // Never rejects: #each passes over a layer that throws.
+    await this.#each(this.#layers, call);
+    this.#pending.delete(id);
+    const left = this.#writes(id) - 1;
+    if (left > 0) {
+      this.#writing.set(id, left);
+    } else {
+      this.#writing.delete(id);
     }
   }
 
@@ -179,51 +164,49 @@ export class ASC<K, V> {
     const found = await this.#find(key);
     const { value } = found;
     if (value !== undefined) {
-      const before = this.#entries.slice(0, found.index);
+      const before = this.#layers.slice(0, found.index);
       // Asked before each layer: a set or clear can start while an earlier layer is filled.
-      await this.#each(before, 'set', async layer => {
+      await this.#each(before, async layer => {
         if (this.#mayFill(task)) {
           await layer.set?.(key, value);
         }
       });
-      return value;
     }
-    const error = combined(found.errors);
-    if (error !== undefined) {
-      throw error;
-    }
-    return undefined;
+    return value;
   }
 
+  // Asks one layer after the other: a layer is asked only when the ones before it missed
+  // or failed. Each layer that fails replaces the one that failed before it. When no layer
+  // has the key, this rejects with what the last of them threw, as it was thrown.
   async #find(key: K): Promise<Found<V>> {
-    const errors: Error[] = [];
-    for (const [index, entry] of this.#entries.entries()) {
+    let failed: Promise<V | undefined> | undefined;
+    for (const [index, layer] of this.#layers.entries()) {
+      const asked = ask(layer, key);
       try {
-        // One layer after the other: a layer is asked only when the ones before it missed.
-        const value = await entry.layer.get(key);
+        const value = await asked;
         if (value !== undefined) {
-          return { value, index, errors };
+          return { value, index };
         }
-      } catch (thrown) {
-        const error = asError(thrown);
-        errors.push(error);
-        this.#onError(error, { operation: 'get', layer: entry.position });
+      } catch {
+        failed = asked;
       }
     }
-    return { value: undefined, index: this.#entries.length, errors };
+    // The promise of the layer itself, so nothing here changes what it rejected with.
+    await failed;
+    return { value: undefined, index: this.#layers.length };
   }
 
-  // Calls the method on each layer in order. A layer that throws is reported, not retried.
+  // Calls the method on each layer in order. A layer that throws is passed over: its error
+  // is the business of the layer, and the layers after it still get the call.
   async #each(
-    entries: readonly Entry<K, V>[],
-    operation: Operation,
+    layers: readonly CacheLayer<K, V>[],
     call: (layer: CacheLayer<K, V>) => Promise<void>,
   ): Promise<void> {
-    for (const entry of entries) {
+    for (const layer of layers) {
       try {
-        await call(entry.layer);
-      } catch (thrown) {
-        this.#onError(asError(thrown), { operation, layer: entry.position });
+        await call(layer);
+      } catch {
+        // Passed over.
       }
     }
   }

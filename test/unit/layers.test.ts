@@ -1,5 +1,5 @@
 // What ASC does with the layers of a config: which it asks, which it fills, which it skips,
-// how it numbers them, and what two caches that share a layer cost the source. Each test
+// and what two caches that share a layer cost the source. Each test
 // runs for a config without validate and for one with it.
 
 import assert from 'node:assert/strict';
@@ -8,7 +8,6 @@ import type { ASC, CacheLayer } from '../../src/index';
 import {
   cacheOf,
   deferred,
-  MockErrors,
   MockLayer,
   MockSource,
   MockTimers,
@@ -16,21 +15,6 @@ import {
 } from './mocks';
 
 const NO_MEMORY = { disabled: true };
-
-async function fail(message: string): Promise<never> {
-  await Promise.resolve();
-  throw new Error(message);
-}
-
-// A layer that never has the key, and whose set and clear fail.
-const READ_ONLY_STORE: CacheLayer<string, string> = {
-  get: async () => {
-    await Promise.resolve();
-    return undefined;
-  },
-  set: async () => await fail('set failed'),
-  clear: async () => await fail('clear failed'),
-};
 
 /**
  * A layer that two caches share. It answers no get before as many gets as it was told to
@@ -80,13 +64,11 @@ describe.each(MODES)('the layers of ASC, %s', mode => {
         return undefined;
       },
     };
-    const errors = new MockErrors();
     const source = new MockSource();
     const asc = cacheOf(mode, {
       memory: NO_MEMORY,
       layers: [before, getOnly, after],
       get: source.get,
-      onError: errors.onError,
     });
 
     assert.equal(await asc.get('k'), 'k 1');
@@ -103,7 +85,6 @@ describe.each(MODES)('the layers of ASC, %s', mode => {
 
     await asc.clear('k');
     assert.deepEqual([before.stored.size, after.stored.size], [0, 0]);
-    assert.deepEqual(errors.reported, []);
   });
 
   it('fills only the layers before the one that had the key, and asks none after it', async () => {
@@ -144,48 +125,16 @@ describe.each(MODES)('the layers of ASC, %s', mode => {
     assert.deepEqual(timers.waiting, [1000]);
   });
 
-  it('goes on to the other layers when the set or clear of one fails, and numbers it by its place in layers', async () => {
-    const working = new MockLayer<string>();
-    const errors = new MockErrors();
-    const source = new MockSource();
-    const asc = cacheOf(mode, {
-      layers: [READ_ONLY_STORE, working],
-      get: source.get,
-      onError: errors.onError,
-    });
-
-    assert.equal(await asc.get('k'), 'k 1');
-    assert.equal(working.stored.get('k'), 'k 1');
-    await asc.set('k', 'set value');
-    assert.equal(working.stored.get('k'), 'set value');
-    await asc.clear('k');
-    assert.equal(working.stored.has('k'), false);
-
-    assert.deepEqual(errors.reported, [
-      { message: 'set failed', failure: { operation: 'set', layer: 0 } },
-      { message: 'set failed', failure: { operation: 'set', layer: 0 } },
-      { message: 'clear failed', failure: { operation: 'clear', layer: 0 } },
-    ]);
-  });
-
-  it('reports an error of the memory layer as layer -1, and still answers', async () => {
-    const errors = new MockErrors();
+  it('still answers when the memory layer fails', async () => {
     const source = new MockSource();
     const noTimers = {
       start: (): never => {
         throw new Error('no timers');
       },
     };
-    const asc = cacheOf(
-      mode,
-      { get: source.get, onError: errors.onError },
-      noTimers,
-    );
+    const asc = cacheOf(mode, { get: source.get }, noTimers);
 
-    assert.equal(await asc.get('k'), 'k 1');
-    assert.deepEqual(errors.reported, [
-      { message: 'no timers', failure: { operation: 'set', layer: -1 } },
-    ]);
+    assert.deepEqual([await asc.get('k'), await asc.get('k')], ['k 1', 'k 2']);
   });
 });
 

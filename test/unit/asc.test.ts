@@ -5,7 +5,6 @@ import {
   deferred,
   HeldLayer,
   hold,
-  MockErrors,
   MockLayer,
   type Mode,
   MODES,
@@ -13,12 +12,6 @@ import {
   MockSource,
   MockTimers,
 } from './mocks';
-
-// Typed as an Error, as a layer written in JavaScript may claim, but it is not one.
-const NOT_AN_ERROR: Error = {
-  name: 'NotAnError',
-  message: 'only looks like an Error',
-};
 
 const NO_MEMORY = { disabled: true };
 
@@ -36,10 +29,6 @@ function create(
 async function fail(message: string): Promise<never> {
   await Promise.resolve();
   throw new Error(message);
-}
-
-function failOnError(): never {
-  throw new Error('onError failed');
 }
 
 // A source whose first answer the test gives. It says when it was asked. Each later call
@@ -169,57 +158,33 @@ describe.each(MODES)('ASC %s', mode => {
     assert.equal(calls, 1);
   });
 
-  it('reports each error of a layer, goes on to the next layer, and still fills the one that failed', async () => {
+  it('goes on to the next layer when a layer fails, resolves, and still calls the set and the clear of the one that failed', async () => {
     const failing = new MockLayer<string>(new Error('layer down'));
-    const errors = new MockErrors();
     const source = new MockSource();
     const { asc } = create(mode, {
       memory: NO_MEMORY,
       layers: [failing],
       get: source.get,
-      onError: errors.onError,
     });
 
     assert.equal(await asc.get('k'), 'k 1');
     await asc.set('k', 'v');
     await asc.clear('k');
 
-    assert.deepEqual(
-      errors.reported.map(({ failure }) => failure),
-      [
-        { operation: 'get', layer: 0 },
-        { operation: 'set', layer: 0 },
-        { operation: 'set', layer: 0 },
-        { operation: 'clear', layer: 0 },
-      ],
-    );
+    assert.deepEqual([failing.gets, failing.sets, failing.clears], [1, 2, 1]);
   });
 
-  it('rejects with every error, in the order of the layers, when more than one layer failed', async () => {
-    const first = new Error('first');
+  it('rejects with the last error itself when more than one layer failed', async () => {
     const source = new Error('source');
-    const errors = new MockErrors();
     const { asc } = create(mode, {
-      layers: [new MockLayer<string>(first)],
+      layers: [new MockLayer<string>(new Error('first'))],
       get: async () => {
         await Promise.resolve();
         throw source;
       },
-      onError: errors.onError,
     });
 
-    await assert.rejects(asc.get('k'), {
-      name: 'AggregateError',
-      message: '2 layers failed',
-      errors: [first, source],
-    });
-    assert.deepEqual(
-      errors.reported.map(({ message, failure }) => [message, failure.layer]),
-      [
-        ['first', 0],
-        ['source', 1],
-      ],
-    );
+    await assert.rejects(asc.get('k'), (thrown: Error) => thrown === source);
   });
 
   it('rejects with the error itself when one layer failed and no layer has the key', async () => {
@@ -232,27 +197,16 @@ describe.each(MODES)('ASC %s', mode => {
     await assert.rejects(asc.get('k'), (thrown: Error) => thrown === only);
   });
 
-  it('turns a thrown value that is not an Error into one', async () => {
+  it('rejects every waiting get when the lookup fails, and asks again on the next get', async () => {
+    let calls = 0;
     const { asc } = create(mode, {
       memory: NO_MEMORY,
       get: async () => {
-        // A layer written in JavaScript can reject with a value that is not an Error.
-        return await Promise.reject(NOT_AN_ERROR);
+        calls += 1;
+        return calls === 1
+          ? await fail('source down')
+          : await Promise.resolve('value');
       },
-    });
-
-    await assert.rejects(asc.get('k'), {
-      message:
-        "a value that is not an Error was thrown: { name: 'NotAnError', message: 'only looks like an Error' }",
-    });
-  });
-
-  it('rejects every waiting get when onError throws, and asks again on the next get', async () => {
-    const { asc } = create(mode, {
-      memory: NO_MEMORY,
-      layers: [new MockLayer<string>(new Error('layer down'))],
-      get: async () => await Promise.resolve('value'),
-      onError: failOnError,
     });
 
     const results = await Promise.allSettled([asc.get('k'), asc.get('k')]);
@@ -261,7 +215,7 @@ describe.each(MODES)('ASC %s', mode => {
       results.map(result => result.status),
       ['rejected', 'rejected'],
     );
-    await assert.rejects(asc.get('k'), { message: 'onError failed' });
+    assert.deepEqual([await asc.get('k'), calls], ['value', 2]);
   });
 
   it('keeps the value of a set that ran during a get of the key', async () => {
@@ -393,7 +347,7 @@ describe.each(MODES)('ASC %s', mode => {
     );
   });
 
-  it('fills the layers again after a set whose onError threw', async () => {
+  it('fills the layers again after a set that a layer refused', async () => {
     const stored = new Map<string, string>();
     const layer = {
       get: async (key: string) => await Promise.resolve(stored.get(key)),
@@ -409,12 +363,9 @@ describe.each(MODES)('ASC %s', mode => {
       memory: NO_MEMORY,
       layers: [layer],
       get: source.get,
-      onError: failOnError,
     });
 
-    await assert.rejects(asc.set('k', 'refused'), {
-      message: 'onError failed',
-    });
+    await asc.set('k', 'refused');
 
     assert.deepEqual([await asc.get('k'), stored.get('k')], ['k 1', 'k 1']);
   });

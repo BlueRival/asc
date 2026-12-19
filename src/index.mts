@@ -9,10 +9,7 @@ export default ASC;
 export type {
   CacheLayer,
   Config,
-  Failure,
   MemoryConfig,
-  OnError,
-  Operation,
   TrustedConfig,
   ValidatedConfig,
   Cancel,

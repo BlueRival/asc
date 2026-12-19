@@ -17,7 +17,7 @@ ASC:
 - Looks a key up once at a time: parallel gets of the same key share one lookup.
 - Checks every value with a function of yours, when you give it one: the values of `set()` and the values your layers
   return. With a schema library that function is one line.
-- Reports each error of a layer to a function of yours, and goes on to the next layer.
+- Goes on to the next layer when a layer fails. A get fails only when no layer has the value.
 - Checks its config when you create it, and throws an error that lists every problem.
 - Has no dependencies. `npm install asc` installs ASC and nothing else.
 
@@ -36,7 +36,6 @@ What changes for your code when you move from version 2:
 | No check of the values.                                                                        | `validate`, which you may pass: a function that returns the value or throws. See [Values and validate](#values-and-validate). |
 | A value of a layer is used as it is.                                                           | With `validate`, a value of a layer that it refuses is an error of that layer, and ASC goes on to the next layer.             |
 | `set()` passes any value to the layers.                                                        | With `validate`, `set()` rejects a value that it refuses, before any layer gets it.                                           |
-| Errors of layers are dropped.                                                                  | Errors of layers go to `onError`, which you may pass in the config.                                                           |
 | After a get that found nothing or failed, each later get of that key returned the same result. | Each get of a key that is not in memory asks the layers again.                                                                |
 | `memory.ttl: 0` means 1000 ms.                                                                 | `memory.ttl` is from 1 to 2147483647 ms, and 0 throws. The default is still 1000 ms.                                          |
 | A config that is not valid is accepted in part, and keys ASC does not know are ignored.        | A config that is not valid, or that has a key ASC does not know, throws when `new ASC()` runs.                                |
@@ -45,11 +44,12 @@ What changes for your code when you move from version 2:
 | The timers of the memory layer keep the process running until they end.                        | The timers of the memory layer do not keep the process running.                                                               |
 | Runs on Node.js 16.10.0 and newer.                                                             | Runs on Node.js 22.18.0 and newer.                                                                                            |
 
-### From 3.0.0, 3.0.1 or 3.0.2
+### From 3.0.0, 3.0.1, 3.0.2 or 3.0.3
 
-Versions 3.0.0 to 3.0.2 required a `schema` and installed zod. Do not use them: use 3.0.3 or newer.
+Versions 3.0.0 to 3.0.2 required a `schema` and installed zod. Versions 3.0.0 to 3.0.3 had the setting `onError`.
+Do not use them: use 3.0.4 or newer.
 
-| 3.0.0 to 3.0.2                                                           | 3.0.3 and newer                                                                                |
+| 3.0.0 to 3.0.3                                                           | 3.0.4 and newer                                                                                |
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `schema` is required.                                                    | `schema` is gone, and a config that has it throws. Pass `validate`, or nothing.                |
 | `schema: user`, with a schema of zod.                                    | `validate: value => user.parse(value)`                                                         |
@@ -57,13 +57,16 @@ Versions 3.0.0 to 3.0.2 required a `schema` and installed zod. Do not use them: 
 | A value that does not match gives an error of ASC that lists the issues. | A value that `validate` refuses gives the error that `validate` threw: with zod, a `ZodError`. |
 | The types `Schema`, `SchemaIssue` and `SchemaResult`.                    | The type `Validate`.                                                                           |
 | `npm install asc` installs zod too.                                      | `npm install asc` installs ASC and nothing else.                                               |
+| `onError` gets each error of a layer.                                    | `onError` is gone, and a config that has it throws. A layer handles its own errors.            |
+| `get()` rejects with an `AggregateError` when several layers failed.     | `get()` rejects with what the last layer threw, as it was thrown.                              |
+| The types `OnError`, `Failure` and `Operation`.                          | None of them.                                                                                  |
 
 ## Versions and Support
 
 | Version         | Branch | npm tag  | What it gets                |
 | --------------- | ------ | -------- | --------------------------- |
-| 3.0.3 and newer | `main` | `latest` | New features and all fixes. |
-| 3.0.0 to 3.0.2  | none   | none     | Nothing. Move to 3.0.3.     |
+| 3.0.4 and newer | `main` | `latest` | New features and all fixes. |
+| 3.0.0 to 3.0.3  | none   | none     | Nothing. Move to 3.0.4.     |
 | 2 and older     | none   | none     | Nothing.                    |
 
 ## Install
@@ -151,9 +154,6 @@ const users = new ASC({
   memory: { ttl: 30_000 },
   layers: [redisLayer],
   get: async id => await database.findUser(id),
-  onError: (error, { operation, layer }) => {
-    logger.warn({ operation, layer, message: error.message });
-  },
 });
 ```
 
@@ -175,22 +175,22 @@ Throws when the config is not valid. The error lists every problem.
 - `layers`: the layers, from the fastest to the slowest. Required unless `get` is given.
 - `get`: the source of the values, the same as a layer with only `get`, after the other layers. Required unless
   `layers` has at least one layer.
-- `onError`, optional: `(error, { operation, layer }) => void`. Gets each error of a layer.
-  - `operation` is `'get'`, `'set'` or `'clear'`.
-  - `layer` is the position of the layer in `layers`, from 0. The `get` of the config has the position after the last
-    layer, and the memory layer has -1.
-  - Without `onError`, errors are not reported.
 
 ### asc.get(key)
 
-Resolves to the value of the first layer that has the key, after each layer before it got the value. Resolves to
-undefined when no layer has the key and none failed.
+Resolves to the value of the first layer that has the key, after each layer before it got the value. A layer that
+throws is passed over, and the next layer is asked. Resolves to undefined when no layer has the key and none threw.
 
-Rejects when no layer has the key and at least one failed:
+Rejects when no layer has the key and at least one threw: with what the last of them threw, as it was thrown. When
+the `get` of the config throws, that is the last one.
 
-- One layer failed: with the error of that layer.
-- More than one failed: with an `AggregateError`. Its `errors` holds the error of each layer that failed, in the
-  order of the layers.
+```ts
+try {
+  const user = await users.get(id);
+} catch (error) {
+  // No layer had the user, and this is what the last layer that failed threw.
+}
+```
 
 While a get of a key is running, each other get of the same key waits for it and gets the same result. Once it ends,
 the next get asks the layers again. So does a get that comes after a `set()` or `clear()` of the key started: it
@@ -261,13 +261,12 @@ const users = new ASC({ validate: user, get: findUser });
 What holds for `validate`:
 
 - It returns the value, or throws. What it throws is what you get, as it is: ASC puts no error of its own around
-  it. With zod that is a `ZodError`. `set()` rejects with it. For a value of a layer it is the error of that layer:
-  it goes to `onError`, and ASC asks the next layer. When a later layer has a valid value, that value replaces the
-  bad one in the layer that had it. When no layer has one, `get()` rejects as [asc.get(key)](#ascgetkey) says: with
-  that error when it is the only one, with an `AggregateError` that holds it when more than one layer failed.
+  it. With zod that is a `ZodError`. `set()` rejects with it. For a value of a layer it counts as that layer
+  throwing: ASC asks the next layer. When a later layer has a valid value, that value replaces the bad one in the
+  layer that had it. When no layer has one, `get()` rejects as [asc.get(key)](#ascgetkey) says.
 - It returns at once. A `validate` that returns a promise does not compile. One that returns a promise all the same
-  makes each `set()` reject with a `TypeError`, and each value of a layer an error of that layer. The same holds for
-  a `validate` that returns `undefined`.
+  makes each `set()` reject with a `TypeError`, and each layer that returns a value count as throwing it. The same
+  holds for a `validate` that returns `undefined`.
 - It gives the type of a value: `get()` resolves to what `validate` returns, or to undefined. The `get` of the config
   may then resolve to a value of any type, such as what `JSON.parse` returned.
 
@@ -283,11 +282,16 @@ To type a config before you pass it, use `ValidatedConfig<K, V>` for a config wi
 
 ### Errors
 
-An error of a layer never stops ASC. It goes to `onError`, and ASC goes on to the next layer: in `get`, in `set`, in
-`clear`, and when it fills a faster layer.
+ASC has one job: to answer from the fastest layer that has the value, and to keep the layers in step with the source.
+What a layer does about its own errors is the layer's job: a layer that should log, count or retry does so in its own
+`get`, `set` and `clear`.
 
-A thrown value that is not an `Error` reaches `onError` as an `Error` that describes it. An `onError` that throws
-rejects the call, and every get waiting for the same key.
+- In `get()`, a layer that throws is passed over. Each thing thrown replaces the one before it. A value that is
+  found is returned, and what was thrown before it is dropped. When nothing is found, `get()` rejects with the last
+  thing thrown, as it was thrown.
+- In `set()` and `clear()`, and when a get fills a faster layer, a layer that throws is passed over and the call
+  goes on to the next layer. The call resolves.
+- `set()` rejects only when `validate` refuses the value, or when the key cannot be written as JSON.
 
 ### What ASC does not do
 

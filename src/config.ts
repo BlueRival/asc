@@ -16,7 +16,7 @@ const LAYER =
 
 // The names of the settings. A config with any other name is refused: it is most often a
 // typing error.
-const SETTINGS = ['validate', 'memory', 'layers', 'get', 'onError'];
+const SETTINGS = ['validate', 'memory', 'layers', 'get'];
 const MEMORY_SETTINGS = ['disabled', 'ttl'];
 
 /**
@@ -37,22 +37,6 @@ export interface MemoryConfig {
   readonly ttl?: number;
 }
 
-/** What a layer was doing when it failed. */
-export type Operation = 'clear' | 'get' | 'set';
-
-/** Where an error came from. */
-export interface Failure {
-  readonly operation: Operation;
-  /**
-   * The position of the layer in config.layers, from 0. The get of the config comes after
-   * them: its position is the number of layers.
-   */
-  readonly layer: number;
-}
-
-/** Receives each error of a layer. ASC goes on to the next layer. */
-export type OnError = (error: Error, failure: Failure) => void;
-
 // What a validate may return, said where the compiler shows it: a value, never a promise and
 // never undefined. A validate that returns one of those does not fit its own type.
 type Returns<V> = 0 extends 1 & V
@@ -68,7 +52,6 @@ type Returns<V> = 0 extends 1 & V
 interface SharedConfig<K, V> {
   readonly memory?: MemoryConfig;
   readonly layers?: readonly CacheLayer<K, NoInfer<V>>[];
-  readonly onError?: OnError;
 }
 
 /**
@@ -108,7 +91,6 @@ export interface Settings<K, V> {
   readonly memory: { readonly disabled: boolean; readonly ttl: number };
   /** With validate, the get of each layer returns only a value that validate returned. */
   readonly layers: readonly CacheLayer<K, V>[];
-  readonly onError: OnError;
 }
 
 /** A value whose fields can be read: the settings, or one of the objects in them. */
@@ -197,7 +179,6 @@ function problemsOf(config: Unchecked): readonly string[] {
     ...memoryProblems(config['memory']),
     ...layersProblems(config['layers']),
     ...unless(isAbsentOrFunction(config['get']), `get: ${FUNCTION}`),
-    ...unless(isAbsentOrFunction(config['onError']), `onError: ${FUNCTION}`),
     ...strangers(config, SETTINGS),
   ];
 }
@@ -275,10 +256,6 @@ function hasValidate<K, V>(
   return config.validate !== undefined;
 }
 
-function ignore(): void {
-  // No onError: the caller chose not to hear about the errors of layers.
-}
-
 /** The settings of a config. Throws an error that lists every problem of the config. */
 export function parseConfig<K, V>(config: Unchecked): Settings<K, V> {
   if (!isConfig<K, V>(config)) {
@@ -291,9 +268,5 @@ export function parseConfig<K, V>(config: Unchecked): Settings<K, V> {
   if (values.layers.length === 0) {
     throw new Error(NO_LAYER);
   }
-  return {
-    ...values,
-    memory: memoryOf(config.memory),
-    onError: config.onError ?? ignore,
-  };
+  return { ...values, memory: memoryOf(config.memory) };
 }

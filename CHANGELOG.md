@@ -3,7 +3,7 @@
 ## 3.0.4 - 2026-12-19
 
 - Removed: the setting `onError` and the types `OnError`, `Failure` and `Operation`. A layer handles its own errors.
-- Changed: when no layer has the key, `get()` rejects with what the last layer threw, as it was thrown. It no longer rejects with an `AggregateError`.
+- Changed: a layer that throws does not have the key. `get()` rejects only when the `get` of the config fails: with what it threw, as it was thrown.
 - Withdrawn: version 3.0.3. Use this version or a newer one.
 
 ## 3.0.3 - 2026-12-19

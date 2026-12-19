@@ -1,3 +1,7 @@
+## 3.0.11 - 2026-12-19
+
+- Internal: a pull request from a fork reaches main through the release queue once an admin approves it.
+
 ## 3.0.10 - 2026-12-19
 
 - Internal: only an organization admin lets a pull request into the release queue, and the release bot merges it without approving it.

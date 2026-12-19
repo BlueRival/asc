@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.6 - 2026-12-19
+
+- Internal: the release job that asks bluerival.com to deploy now runs.
+
 ## 3.0.5 - 2026-12-19
 
 - Internal: a release asks bluerival.com to deploy, so the home page shows the new version at once.

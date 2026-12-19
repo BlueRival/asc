@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.10 - 2026-12-19
+
+- Internal: only an organization admin lets a pull request into the release queue, and the release bot merges it without approving it.
+
 ## 3.0.9 - 2026-12-19
 
 - Internal: a pull request enters the release queue only after a maintainer approves it.

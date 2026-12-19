@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'vitest';
-import { git } from '../../.github/scripts/git.mts';
+import { git, gitSucceeds } from '../../.github/scripts/git.mts';
 import { parseManifest } from '../../.github/scripts/release-rules.mts';
 import {
   main,
@@ -179,6 +179,19 @@ describe('set-version command line', () => {
   const now = new Date('2026-01-02T23:59:59Z');
   let repo = '';
 
+  // The subjects of the commits the branch has on top of main, newest first.
+  function onTop(): readonly string[] {
+    return git(repo, ['log', '--format=%s', 'main..HEAD']).split('\n');
+  }
+
+  // Moves main on by one commit that writes the file, and goes back to the branch.
+  function moveMain(file: string, text: string): void {
+    git(repo, ['checkout', '-q', 'main']);
+    write(repo, file, text);
+    commitAll(repo, `Write ${file}`);
+    git(repo, ['checkout', '-q', 'change']);
+  }
+
   beforeEach(() => {
     repo = makeRepo('1.2.3');
     git(repo, ['checkout', '-q', '-b', 'change']);
@@ -190,15 +203,53 @@ describe('set-version command line', () => {
     removeRepo(repo);
   });
 
-  it('sets the version, and says when there was nothing to change', () => {
+  it('sets the version, and leaves a branch that already holds it as it is', () => {
     assert.equal(
       main(['minor'], env, { repo, now }),
       'version: 1.3.0 (committed)',
     );
+    const tip = git(repo, ['rev-parse', 'HEAD']);
+
     assert.equal(
       main(['minor'], env, { repo, now }),
       'version: 1.3.0 (unchanged)',
     );
+    assert.equal(git(repo, ['rev-parse', 'HEAD']), tip);
+  });
+
+  it('puts the version commit last, on top of the target branch as it is now', () => {
+    moveMain('b.txt', 'b\n');
+
+    main(['minor'], env, { repo, now });
+
+    assert.deepEqual(onTop(), ['Set version to 1.3.0', 'Add a']);
+    assert.ok(
+      gitSucceeds(repo, ['merge-base', '--is-ancestor', 'main', 'HEAD']),
+    );
+    assert.equal(git(repo, ['status', '--porcelain']), '');
+  });
+
+  it('replaces a version commit that a newer release on the target branch made stale', () => {
+    main(['minor'], env, { repo, now });
+    moveMain('package.json', '{ "name": "sample", "version": "1.3.0" }\n');
+
+    assert.equal(
+      main(['revision'], env, { repo, now }),
+      'version: 1.3.1 (committed)',
+    );
+    assert.deepEqual(onTop(), ['Set version to 1.3.1', 'Add a']);
+  });
+
+  it('says why when the branch does not apply on the target, and leaves it as it was', () => {
+    moveMain('a.txt', 'not a\n');
+    const before = git(repo, ['rev-parse', 'HEAD']);
+
+    assert.equal(
+      main(['minor'], env, { repo, now }),
+      'needs hands: conflict in "Add a"',
+    );
+    assert.equal(git(repo, ['rev-parse', 'HEAD']), before);
+    assert.equal(git(repo, ['status', '--porcelain']), '');
   });
 
   it('writes the entries of the description under the day of the call, in UTC', () => {
@@ -225,7 +276,17 @@ describe('set-version command line', () => {
     );
   });
 
-  it.each([[['minor']], [['--check', 'minor']]])(
+  it('with --preview, prints the version a merge now would get, and changes nothing', () => {
+    const before = git(repo, ['rev-parse', 'HEAD']);
+
+    assert.equal(
+      main(['--preview', 'minor'], env, { repo, now }),
+      'version: 1.3.0',
+    );
+    assert.equal(git(repo, ['rev-parse', 'HEAD']), before);
+  });
+
+  it.each([[['minor']], [['--preview', 'minor']]])(
     'with %j, refuses a description without a change log, and changes nothing',
     args => {
       const before = git(repo, ['rev-parse', 'HEAD']);
@@ -249,42 +310,16 @@ describe('set-version command line', () => {
     );
   });
 
-  it('with --check, fails while the branch holds another version', () => {
-    assert.throws(
-      () => main(['--check', 'minor'], env, { repo, now }),
-      /must hold version 1\.3\.0 \(change_scope is minor\); the branch holds 1\.2\.3/,
-    );
-  });
-
-  it('with --check, fails while a change log lacks the release, and shows it', () => {
-    main(['minor'], env, { repo, now });
-    write(repo, CHANGE_LOG, '# Change log\n');
-
-    assert.throws(() => main(['--check', 'minor'], env, { repo, now }), {
-      message:
-        'CHANGELOG.md must hold this as its newest release, under the day of the change:\n' +
-        '## 1.3.0 - <yyyy-mm-dd>\n\n- Fixed: a.',
-    });
-  });
-
-  it('with --check, passes once the branch holds the version', () => {
-    main(['minor'], env, { repo, now });
-    assert.equal(
-      main(['--check', 'minor'], env, { repo, now }),
-      'version: 1.3.0',
-    );
-  });
-
   it.each([
     ['without a scope', []],
-    ['with --check and no scope', ['--check']],
+    ['with --preview and no scope', ['--preview']],
   ])('refuses a command line %s, and says how it is used', (_what, args) => {
     assert.throws(() => main(args, env, { repo, now }), {
-      message: 'usage: set-version.mts [--check] <revision|minor|major>',
+      message: 'usage: set-version.mts [--preview] <revision|minor|major>',
     });
   });
 
-  it.each([[['patch']], [['--check', 'patch']]])(
+  it.each([[['patch']], [['--preview', 'patch']]])(
     'refuses the unknown scope of %j',
     args => {
       assert.throws(() => main(args, env, { repo, now }), {
@@ -306,9 +341,9 @@ describe('set-version command line', () => {
 
   it('counts from origin/main when no target branch is named', () => {
     git(repo, ['update-ref', 'refs/remotes/origin/main', 'main']);
-    assert.throws(
-      () => main(['--check', 'revision'], { BODY: env.BODY }, { repo, now }),
-      /must hold version 1\.2\.4/,
+    assert.equal(
+      main(['--preview', 'revision'], { BODY: env.BODY }, { repo, now }),
+      'version: 1.2.4',
     );
   });
 });

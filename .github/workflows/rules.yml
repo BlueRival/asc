@@ -1,8 +1,8 @@
 name: Rules
 
 # Every pull request states the scope of its change and its change log entries in its
-# description. The release bot sets the version in the branch from the scope, writes the
-# entries into the change logs, then approves and merges it once the required checks pass.
+# description. These checks read both, then put the pull request in the release queue
+# (release-queue.yml), which sets the version and merges, one pull request at a time.
 # See "Releases" in README.md.
 on:
   pull_request:
@@ -40,8 +40,10 @@ jobs:
           echo "change_scope: $scope"
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
 
-  version:
-    name: Version
+  # Checks the change log entries of the description, and shows the version the pull request
+  # would get if it were merged now. The release queue sets that version at its turn.
+  changelog:
+    name: Change log
     needs: scope
     runs-on: ubuntu-latest
     outputs:
@@ -56,22 +58,9 @@ jobs:
       DEFAULT_ENTRY: >-
         ${{ github.event.pull_request.user.login == 'dependabot[bot]' && format('Internal: {0}', github.event.pull_request.title) || '' }}
     steps:
-      # A commit pushed with the token of the workflow itself would not start the checks of
-      # the pull request again. The bot's token does. A fork gets no bot.
-      - name: Bot token
-        id: bot
-        if: github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
-      - name: Pull request branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
-          ref: ${{ github.event.pull_request.head.ref }}
-          fetch-depth: 0
-          token: ${{ steps.bot.outputs.token || github.token }}
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # The latest LTS version of Node.js.
@@ -87,57 +76,34 @@ jobs:
           BASE_REPO: ${{ github.server_url }}/${{ github.repository }}
           BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
         run: git fetch --tags "$BASE_REPO" "+refs/heads/$BASE_BRANCH:refs/remotes/target/$BASE_BRANCH"
-      # One commit holds the version and its entries in CHANGELOG.md and in the release
-      # history of the project's page on the website.
-      - name: Set the version in the branch
-        if: steps.bot.outputs.token
-        env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
-          BOT_NAME: ${{ steps.bot.outputs.app-slug }}[bot]
-          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
-        run: |
-          bot_id="$(gh api "/users/$BOT_NAME" --jq .id)"
-          export BOT_EMAIL="$bot_id+$BOT_NAME@users.noreply.github.com"
-          result="$(node .github/scripts/set-version.mts "$SCOPE")"
-          echo "$result"
-          case "$result" in
-            *"(committed)")
-              # This push starts the checks again on the commit that will be merged.
-              git push origin "HEAD:refs/heads/$HEAD_BRANCH"
-              ;;
-          esac
+      - name: Read the change log entries
+        run: node .github/scripts/set-version.mts --preview "$SCOPE"
       # A dependency update needs no person, except a major update of a runtime dependency.
       # Users of the package install those, so such an update can break them while the
-      # tests here still pass. It waits for a maintainer, and is not merged by itself.
+      # tests here still pass. It waits for a maintainer, and does not enter the queue.
       - name: Hold a major update of a runtime dependency
         id: hold
-        if: steps.bot.outputs.token && github.event.pull_request.user.login == 'dependabot[bot]'
-        env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
-          PULL_REQUEST: ${{ github.event.pull_request.html_url }}
-        # One command a line, so that a failing one fails the step.
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
         run: |
           held="$(node .github/scripts/major-runtime-updates.mts)"
           echo "held=$held" >> "$GITHUB_OUTPUT"
           if [ -n "$held" ]; then
             echo "::notice::Not merged automatically: this is a major update of $held."
-            gh pr merge --disable-auto "$PULL_REQUEST"
           fi
-      # The bot cannot push to a fork. There the author sets the version, and this checks it.
-      - name: Check the version of a fork
-        if: ${{ !steps.bot.outputs.token }}
-        run: node .github/scripts/set-version.mts --check "$SCOPE"
 
-  # The bot approves and merges every pull request from a branch of this repository: only a
+  # Every pull request from a branch of this repository enters the release queue: only a
   # maintainer can push one. A draft waits until it is marked ready.
-  merge:
-    name: Merge
-    needs: version
+  queue:
+    name: Queue
+    needs: changelog
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       !github.event.pull_request.draft &&
-      needs.version.outputs.held == ''
-    uses: ./.github/workflows/merge.yml
+      needs.changelog.outputs.held == ''
+    permissions:
+      contents: read
+      statuses: write # the check "Version", which only the queue sets
+    uses: ./.github/workflows/release-queue.yml
     with:
       pull_request: ${{ github.event.pull_request.number }}
     secrets:

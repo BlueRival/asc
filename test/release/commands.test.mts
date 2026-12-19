@@ -5,8 +5,6 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { git, type GitEnvironment } from '../../.github/scripts/git.mts';
@@ -246,7 +244,7 @@ describe('a release script that reads no repository, run as a command', () => {
       status: 1,
       stdout: '',
       stderr:
-        'set-version: usage: set-version.mts [--check] <revision|minor|major>\n',
+        'set-version: usage: set-version.mts [--preview] <revision|minor|major>\n',
     });
   });
 
@@ -264,21 +262,6 @@ describe('a release script that reads no repository, run as a command', () => {
         'this clone knows it, or leave BASE_REF out for origin/main.\n',
     });
   });
-
-  it('rebuild-open-pull-requests fails, and says how it is used, without a target branch', () => {
-    const ran = run('rebuild-open-pull-requests.mts', ['owner/repo'], {
-      cwd: ANYWHERE,
-      environment: {},
-    });
-
-    assert.deepEqual(ran, {
-      status: 1,
-      stdout: '',
-      stderr:
-        'rebuild-open-pull-requests: usage: ' +
-        'rebuild-open-pull-requests.mts <owner/repo> <target branch>\n',
-    });
-  });
 });
 
 describe('a release script that reads a repository, run as a command', () => {
@@ -292,14 +275,8 @@ describe('a release script that reads a repository, run as a command', () => {
     removeRepo(repo);
   });
 
-  it('set-version --check prints the version the branch holds', () => {
-    const release = '## 1.3.0 - 2026-01-02\n\n- Fixed: a.\n';
-    write(repo, 'package.json', packageWith('1.3.0', {}));
-    write(repo, 'CHANGELOG.md', `# Change log\n\n${release}`);
-    mkdirSync(join(repo, 'site/pages/overview'), { recursive: true });
-    write(repo, 'site/pages/overview/history.md', release);
-
-    const ran = run('set-version.mts', ['--check', 'minor'], {
+  it('set-version --preview prints the version a merge now would get', () => {
+    const ran = run('set-version.mts', ['--preview', 'minor'], {
       cwd: repo,
       environment: { BASE_REF: 'main', BODY: '## Change log\n- Fixed: a.' },
     });

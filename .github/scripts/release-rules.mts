@@ -227,22 +227,6 @@ export function withRelease(text: string, release: Release): string {
   return `${parts.filter(part => part !== '').join('\n\n')}\n`;
 }
 
-/**
- * Whether the newest release of a change log is `version` with exactly these entries. The
- * day it shows does not count.
- */
-export function holdsRelease(
-  text: string,
-  version: string,
-  entries: readonly string[],
-): boolean {
-  const heading = text.split('\n').find(line => RELEASE.test(line)) ?? '';
-  const date = RELEASE.exec(heading)?.[2];
-  return (
-    date !== undefined && withRelease(text, { version, date, entries }) === text
-  );
-}
-
 function parseVersion(text: string): Version {
   const parsed = versionSchema.safeParse(text);
   if (!parsed.success) {

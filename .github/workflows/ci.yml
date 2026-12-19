@@ -26,40 +26,7 @@ permissions:
   contents: read
 
 jobs:
-  # A pull request of this repository whose package version is still the one of its target
-  # branch gets a commit from the release bot that sets the version (see rules.yml), and only
-  # that commit can be merged. CI does not run on the commit it replaces: a run that started
-  # would be cancelled, and GitHub takes minutes to cancel a job still waiting for a runner,
-  # while the run of the new commit waits behind it.
-  gate:
-    name: Commit to test
-    runs-on: ubuntu-latest
-    outputs:
-      run: ${{ steps.decide.outputs.run }}
-    steps:
-      - name: Decide
-        id: decide
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -eu
-          version() {
-            gh api "repos/$REPO/contents/package.json?ref=$1" --jq .content | base64 -d | jq -r .version
-          }
-          if [ "$SAME_REPO" = true ] && [ "$(version "$HEAD_SHA")" = "$(version "$BASE_SHA")" ]; then
-            echo "The release bot replaces this commit with one that sets the version: nothing to test."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
-
   test:
-    needs: gate
-    if: needs.gate.outputs.run == 'true'
     # The jobs on Linux keep their names without the system: the rule set of the main branch
     # requires them by those names.
     name: Test (${{ matrix.system }}Node ${{ matrix.node }})
@@ -112,16 +79,14 @@ jobs:
 
   real:
     name: Real run
-    needs: gate
-    if: needs.gate.outputs.run == 'true'
     uses: ./.github/workflows/real.yml
 
   # The test time ratchet: how long this run took against the limit of .github/test-time.json,
   # in the summary of the run. Over the limit is a warning, never a failure.
   time:
     name: Test time
-    needs: [gate, test, real]
-    if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
+    needs: [test, real]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import {
   highestVersion,
-  holdsRelease,
   majorRuntimeUpdates,
   nextVersion,
   parseManifest,
@@ -410,26 +409,5 @@ describe('withRelease', () => {
       withRelease('## 1.3.0 - 2026-01-01\n\n- Old text.\n', release),
       `${section}\n`,
     );
-  });
-});
-
-describe('holdsRelease', () => {
-  const text =
-    '# Change log\n\n## 1.3.0 - 2026-01-02\n\n- Added: a.\n- Fixed: b.\n\n## 1.2.3 - 2025-12-01\n\n- Fixed: c.\n';
-
-  it('is true for the newest release with the same entries, on any day', () => {
-    assert.equal(holdsRelease(text, '1.3.0', ['Added: a.', 'Fixed: b.']), true);
-  });
-
-  it.each([
-    ['another version', '1.3.1', ['Added: a.', 'Fixed: b.']],
-    ['an older release', '1.2.3', ['Fixed: c.']],
-    ['other entries', '1.3.0', ['Added: a.']],
-  ])('is false for %s', (_what, version, entries) => {
-    assert.equal(holdsRelease(text, version, entries), false);
-  });
-
-  it('is false for a text without a release', () => {
-    assert.equal(holdsRelease('# Change log\n', '1.3.0', ['Added: a.']), false);
   });
 });

@@ -1,21 +1,24 @@
 name: Release queue
 
-# Merges pull requests one at a time, each only after a maintainer approved it. For each one
+# Merges pull requests one at a time, each only after an admin approved it. For each one
 # it puts the branch on top of main as main is now, adds the commit that sets the next version
 # last, waits for the checks that the rule set of main requires, and merges. Only then does the
 # next pull request get its turn, so its version counts from the release before it, and two
 # versions are never made at once.
 #
-# A pull request enters the queue when a maintainer (write or admin access):
+# A pull request enters the queue when an admin of the repository (the write role is not
+# enough):
 #   - approves its current head commit (approval.yml rings this workflow),
-#   - adds the label "release", for a pull request the maintainer opened, which GitHub does
-#     not let its author approve, or
+#   - adds the label "release", for a pull request the admin opened, which GitHub does not
+#     let its author approve, or
 #   - runs it by hand: Actions, Release queue, Run workflow, or
 #       gh workflow run release-queue.yml -f pull_request=<number>
 # A push after the approval needs a new approval.
 #
-# The rule set of main requires the check "Version". Only this queue sets it, on the commit it
-# made, so nothing reaches main outside the queue. Every trigger runs this file as main has it.
+# The rule set "main" requires the check "Version". Only this queue sets it, on the commit it
+# made, so nothing reaches main outside the queue. The rule set "main review" requires a
+# review from a code owner, and the release bot may skip that rule, and only that one, on a
+# pull request. Every trigger runs this file as main has it.
 # The pull request's commits are only data here: no code from them runs while the bot's token
 # is in reach.
 on:
@@ -113,9 +116,27 @@ jobs:
             echo "base=$(jq -r .baseRefName "$RUNNER_TEMP/pull-request.json")"
             echo "old=$(jq -r .headRefOid "$RUNNER_TEMP/pull-request.json")"
           } >> "$GITHUB_OUTPUT"
-      # Only a maintainer's approval of the commit that is the head now lets it in. GitHub
-      # gives the role of the release bot's app as no role, so the bot never approves itself.
-      - name: Approved by a maintainer
+      # The tools come from main, as this workflow does.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.pr.outputs.open == 'true'
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.pr.outputs.open == 'true'
+        with:
+          # The latest LTS version of Node.js.
+          node-version-file: tools/.nvmrc
+      # The scripts check what they read with zod. Only zod is installed, from the lock file
+      # of .github/scripts: no development package, and no script of a package runs.
+      - name: Install what the scripts need
+        if: steps.pr.outputs.open == 'true'
+        run: npm ci --prefix tools/.github/scripts --ignore-scripts
+      # Only an admin's approval of the commit that is the head now lets it in. A run by hand
+      # approves the head commit it finds. The role is looked up now, not when the approval
+      # was given.
+      - name: Approved by an admin
         id: approved
         if: steps.pr.outputs.open == 'true'
         env:
@@ -127,39 +148,32 @@ jobs:
           SENDER: ${{ github.event.sender.login }}
           ACTOR: ${{ github.actor }}
           BOT_NAME: ${{ steps.bot.outputs.app-slug }}[bot]
+          TOOLS: ${{ github.workspace }}/tools/.github/scripts
         run: |
-          maintainer() {
-            [ "$1" != "$BOT_NAME" ] || return 1
+          approval() {
             role="$(gh api "repos/$REPO/collaborators/$1/permission" --jq .permission 2>/dev/null || true)"
-            [ "$role" = admin ] || [ "$role" = write ]
+            jq -n --arg login "$1" --arg role "$role" --arg commit "$2" \
+              '{login: $login, role: $role, commit: $commit}'
           }
-          by=""
-          case "$EVENT" in
-            workflow_dispatch) maintainer "$ACTOR" && by="$ACTOR" ;;
-            pull_request_target)
-              if [ "$APPROVED_ON" = "$HEAD" ] && maintainer "$SENDER"; then by="$SENDER"; fi
-              ;;
-            workflow_run)
-              for user in $(gh api "repos/$REPO/pulls/$PULL_REQUEST/reviews" --paginate \
-                --jq ".[] | select(.state == \"APPROVED\" and .commit_id == \"$HEAD\") | .user.login" | sort -u); do
-                if maintainer "$user"; then by="$user"; break; fi
-              done
-              ;;
-          esac
+          {
+            case "$EVENT" in
+              workflow_dispatch) approval "$ACTOR" "$HEAD" ;;
+              pull_request_target) approval "$SENDER" "$APPROVED_ON" ;;
+              workflow_run)
+                gh api "repos/$REPO/pulls/$PULL_REQUEST/reviews" --paginate \
+                  --jq '.[] | select(.state == "APPROVED") | .user.login + " " + .commit_id' |
+                  while read -r user commit; do approval "$user" "$commit"; done
+                ;;
+            esac
+          } | jq -s . > "$RUNNER_TEMP/approvals.json"
+          by="$(APPROVALS="$(cat "$RUNNER_TEMP/approvals.json")" node "$TOOLS/admission.mts")"
           if [ -z "$by" ]; then
-            echo "Not in the queue: no maintainer approved $HEAD, the head commit now."
+            echo "Not in the queue: no admin approved $HEAD, the head commit now."
             exit 0
           fi
           echo "Approved by $by."
           echo "by=$by" >> "$GITHUB_OUTPUT"
-      # The tools come from main, as this workflow does. The pull request goes into its own
-      # folder, where only git reads it.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.approved.outputs.by
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          path: tools
-          persist-credentials: false
+      # The pull request goes into its own folder, where only git reads it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.approved.outputs.by
         with:
@@ -167,16 +181,6 @@ jobs:
           path: pull-request
           fetch-depth: 0
           token: ${{ steps.bot.outputs.token }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.approved.outputs.by
-        with:
-          # The latest LTS version of Node.js.
-          node-version-file: tools/.nvmrc
-      # The scripts check what they read with zod. Only zod is installed, from the lock file
-      # of .github/scripts: no development package, and no script of a package runs.
-      - name: Install what the scripts need
-        if: steps.approved.outputs.by
-        run: npm ci --prefix tools/.github/scripts --ignore-scripts
       # The description and the title are text that anyone can write, so they reach the
       # scripts in the environment and never in a command line.
       - name: Put the branch on main, with its version commit last
@@ -230,35 +234,12 @@ jobs:
         run: |
           gh api "repos/$REPO/statuses/$TIP" -f state=success -f context=Version \
             -f description="Next in the release queue: merged when the required checks pass."
-      # The rule set of main requires one approval. A maintainer's label or run is not one,
-      # so the bot approves, and only here, after a maintainer approved the head commit.
-      - name: Approve
-        if: steps.version.outputs.tip
-        env:
-          PULL_REQUEST: ${{ steps.which.outputs.number }}
-          BY: ${{ steps.approved.outputs.by }}
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
-          BOT_NAME: ${{ steps.bot.outputs.app-slug }}[bot]
-        run: |
-          approvals="$(gh api "repos/$REPO/pulls/$PULL_REQUEST/reviews" --paginate \
-            --jq ".[] | select(.user.login == \"$BOT_NAME\" and .state == \"APPROVED\") | .id")"
-          if [ -n "$approvals" ]; then
-            echo "Already approved by $BOT_NAME."
-          else
-            gh pr review "$PULL_REQUEST" --repo "$REPO" --approve \
-              --body "Approved by $BY. Merged by the release queue as soon as every required check passes."
-          fi
-      # GitHub merges once the required checks pass, and the bot is the one that merged.
+      # The bot merges as soon as every required check passes: it may skip the review from a
+      # code owner, which the admin's approval stands in for, and nothing else. The queue
+      # holds until this pull request is merged, so the next one counts its version from this
+      # release. A failed required check ends the turn; a cancelled one waits, because
+      # rerun.yml may run it again.
       - name: Merge when the checks pass
-        if: steps.version.outputs.tip
-        env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
-          PULL_REQUEST: ${{ steps.which.outputs.number }}
-        run: gh pr merge "$PULL_REQUEST" --repo "$REPO" --auto --merge
-      # The queue holds until this pull request is merged, so the next one counts its version
-      # from this release. A failed required check ends the turn; a cancelled one waits,
-      # because rerun.yml may run it again.
-      - name: Wait for the merge
         id: wait
         if: steps.version.outputs.tip
         env:
@@ -283,12 +264,20 @@ jobs:
               echo "The branch moved: it needs a new approval."
               exit 0
             fi
-            # Before the first check reports, gh fails with "no checks reported": that waits.
-            failed="$(gh pr checks "$PULL_REQUEST" --repo "$REPO" --required --json name,bucket \
-              --jq '[.[] | select(.bucket == "fail") | .name] | join(", ")' 2>/dev/null || true)"
+            # gh exits with 8 while a check is pending, and fails before the first check
+            # reports: both wait.
+            checks="$(gh pr checks "$PULL_REQUEST" --repo "$REPO" --required --json name,bucket 2>/dev/null)" || true
+            [ -n "$checks" ] || checks='[]'
+            failed="$(jq -r '[.[] | select(.bucket == "fail") | .name] | join(", ")' <<< "$checks")"
             if [ -n "$failed" ]; then
               echo "::error::Not merged: required checks failed: $failed"
               exit 1
+            fi
+            waiting="$(jq '[.[] | select(.bucket != "pass" and .bucket != "skipping")] | length' <<< "$checks")"
+            # A required check that has not reported yet is not in the list, so GitHub may
+            # still refuse the merge. That waits too.
+            if [ "$waiting" = 0 ] && [ "$checks" != '[]' ]; then
+              gh pr merge "$PULL_REQUEST" --repo "$REPO" --merge --admin --match-head-commit "$TIP" || true
             fi
             sleep 20
           done

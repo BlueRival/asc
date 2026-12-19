@@ -351,6 +351,18 @@ Things to do:
 Every change reaches `main` through a pull request, and every merged pull request is a release on npm, under the tag
 `latest`.
 
+Who may merge: anyone may clone or fork this repository, open a pull request, and review one. Only an organization
+admin decides what merges into `main`, and the release bot does the merging.
+
+- A pull request from anyone outside the `owners` team merges only after an admin approves its current head commit,
+  in person. An agent may review it and comment; it never approves it.
+- GitHub does not let an author approve their own pull request. An admin puts their own pull request in the release
+  queue with the label `release`, or by running the queue by hand.
+- The release queue admits a pull request only on one of those approvals, checked against the admin role at that
+  moment. The write role is not enough, and the bot never admits its own work.
+- The bot merges through a bypass that works only on pull requests: it never pushes to `main`, and it never merges
+  past a failing or missing check.
+
 Each GitHub release has the package exactly as npm has it, with its build provenance signed through Sigstore: which
 workflow built it, from which commit. To check that a package was built by the release workflow of this repository:
 `gh attestation verify asc-<version>.tgz --repo BlueRival/asc`.
@@ -362,10 +374,10 @@ workflow built it, from which commit. To check that a package was built by the r
 2. The description has a section `## Change log`: a list with one item for each thing a user of ASC would notice. A
    change with nothing for users has one item that starts with `Internal:`. A description without the section, or
    with an empty one, fails the Change log check, which also shows the version a merge now would get.
-3. A pull request enters the release queue only when a maintainer (write or admin access) approves its current head
-   commit. Passing checks alone never merge anything. A maintainer approves a pull request in one of three ways:
+3. A pull request enters the release queue only when an admin approves its current head commit. Passing checks alone
+   never merge anything. An admin approves a pull request in one of three ways:
    - an approving review on GitHub;
-   - the label `release`, for a pull request the maintainer opened, because GitHub does not let the author of a pull
+   - the label `release`, for a pull request the admin opened, because GitHub does not let the author of a pull
      request approve it;
    - Actions, Release queue, Run workflow, or `gh workflow run release-queue.yml -f pull_request=<number>`.
 
@@ -386,13 +398,14 @@ workflow built it, from which commit. To check that a package was built by the r
    runs on Linux are repeated with the package built from the tag. The last job of CI writes into the summary of the
    run how long the run took, against the limit in `.github/test-time.json`. Over the limit is a warning, not a
    failure.
-5. The queue marks that commit with the check `Version`, the release bot approves the pull request on behalf of the
-   maintainer who approved it, and the queue waits until the required checks pass and the pull request is merged.
-   Only then does the next pull request get its turn. The rule set of `main` requires the approval and the check
-   `Version`, which only the queue sets, so nothing reaches `main` outside the queue. A failed check, or a push to the
-   branch, ends the turn; the pull request needs a new approval. The queue runs its own code from `main` only, never
-   code from the pull request. A pull request from a fork does not enter the queue: a maintainer pushes its commits to
-   a branch of this repository and opens a pull request from that branch.
+5. The queue marks that commit with the check `Version`, waits until the required checks pass, and the release bot
+   merges the pull request. Only then does the next pull request get its turn. Two rule sets guard `main`. The rule
+   set `main` requires every check, `Version` among them, which only the queue sets, so nothing reaches `main` outside
+   the queue. The rule set `main review` requires a review from a code owner (`.github/CODEOWNERS`); the release bot
+   may skip that one rule, on a pull request only, because the admin's approval let the pull request into the queue. A
+   failed check, or a push to the branch, ends the turn; the pull request needs a new approval. The queue runs its own
+   code from `main` only, never code from the pull request. A pull request from a fork does not enter the queue: an
+   admin pushes its commits to a branch of this repository and opens a pull request from that branch.
 6. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
    Releases run one at a time, in the order of their tags. When GitHub cancels a job of a release or of CI because no
    runner took it, the Re-run workflow runs the failed jobs again, up to 3 attempts of the run in all. A release that
@@ -400,4 +413,4 @@ workflow built it, from which commit. To check that a package was built by the r
    `gh workflow run release.yml -f tag=v<version>`.
 
 A pull request from Dependabot needs no scope line and no change log. It counts as a revision, and its one change log
-item is `Internal:` and its title. Like every pull request, it waits for a maintainer's approval.
+item is `Internal:` and its title. Like every pull request, it waits for an admin's approval.

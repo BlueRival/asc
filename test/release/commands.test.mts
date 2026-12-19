@@ -93,6 +93,52 @@ describe('a release script that reads no repository, run as a command', () => {
     assert.match(ran.stderr, /^JOBS is not a list of jobs:\n /u);
   });
 
+  it('admission prints the admin who approved the head commit', () => {
+    const head = 'a'.repeat(40);
+    const ran = run('admission.mts', [], {
+      cwd: ANYWHERE,
+      environment: {
+        HEAD: head,
+        BOT_NAME: 'bluerival-release-bot[bot]',
+        APPROVALS: JSON.stringify([
+          { login: 'wes', role: 'write', commit: head },
+          { login: 'ada', role: 'admin', commit: head },
+        ]),
+      },
+    });
+
+    assert.deepEqual(ran, { status: 0, stdout: 'ada\n', stderr: '' });
+  });
+
+  it('admission prints nothing when only the write role approved', () => {
+    const head = 'a'.repeat(40);
+    const ran = run('admission.mts', [], {
+      cwd: ANYWHERE,
+      environment: {
+        HEAD: head,
+        BOT_NAME: 'bluerival-release-bot[bot]',
+        APPROVALS: JSON.stringify([{ login: 'wes', role: 'write', commit: head }]),
+      },
+    });
+
+    assert.deepEqual(ran, { status: 0, stdout: '', stderr: '' });
+  });
+
+  it('admission fails, and says why, when APPROVALS is not a list of approvals', () => {
+    const ran = run('admission.mts', [], {
+      cwd: ANYWHERE,
+      environment: {
+        HEAD: 'a'.repeat(40),
+        BOT_NAME: 'bluerival-release-bot[bot]',
+        APPROVALS: '{"login":"ada"}',
+      },
+    });
+
+    assert.equal(ran.status, 1);
+    assert.equal(ran.stdout, '');
+    assert.match(ran.stderr, /^APPROVALS is not a list of approvals:\n /u);
+  });
+
   it('publish-tag prints latest for a version above the latest on npm', () => {
     const ran = run('publish-tag.mts', [], {
       cwd: ANYWHERE,

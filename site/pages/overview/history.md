@@ -1,3 +1,11 @@
+## 3.0.3 - 2026-12-19
+
+- Changed: the optional `validate` function replaces the required `schema`. `schema: user` becomes `validate: value => user.parse(value)`.
+- Changed: asc installs no other package. zod is no longer installed with it.
+- Changed: what `validate` throws reaches your code as it is.
+- Added: the types `ValidatedConfig` and `TrustedConfig`. The types need TypeScript 5.4 or newer.
+- Withdrawn: versions 3.0.0 to 3.0.2. Use this version or a newer one.
+
 ## 3.0.2 - 2026-12-18
 
 - Withdrawn. Do not use this version: use 3.0.3 or newer.

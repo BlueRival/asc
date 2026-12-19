@@ -222,3 +222,29 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
             --latest="$LATEST" \
             asc-*.tgz asc-*.tgz.sigstore.json asc-*.tgz.intoto.jsonl
+
+  # The release is on npm. Ask bluerival.com to deploy, so its pages show this version now and
+  # not at the next daily deploy. Only a signal is sent: the website reads site/ itself.
+  deploy-website:
+    name: Ask bluerival.com to deploy
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    # The release is done. A signal that fails must not fail it: the daily deploy catches up.
+    continue-on-error: true
+    permissions: {}
+    steps:
+      - name: Get the release bot's token for the website only
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: website
+          permission-contents: write
+      - name: Send the signal
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          WEBSITE: ${{ github.repository_owner }}/website
+        run: gh api --method POST "repos/$WEBSITE/dispatches" -f event_type=deploy

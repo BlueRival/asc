@@ -1,3 +1,7 @@
+## 3.0.5 - 2026-12-19
+
+- Internal: a release asks bluerival.com to deploy, so the home page shows the new version at once.
+
 ## 3.0.4 - 2026-12-19
 
 - Removed: the setting `onError` and the types `OnError`, `Failure` and `Operation`. A layer handles its own errors.

@@ -123,6 +123,126 @@ export function readChangeScope(body: string, defaultScope?: string): Scope {
   return scope.data;
 }
 
+const LOG_HEADING = /^##\s+change log\s*$/iu;
+const HEADING = /^#{1,2}\s/u;
+// A list item, and its text. An item with no text is one too.
+const ITEM = /^[-*](?:\s+|$)(.*)$/u;
+const NO_LOG =
+  'Change log: missing. Add a section "## Change log" to the description, with one list ' +
+  'item for each thing a user would notice, or one item that starts with "Internal:".';
+const NOT_AN_ITEM =
+  'Change log: every entry is a list item. Start each one with "- ".';
+
+// The lines of the section "## Change log": from its heading to the next heading.
+function changeLogLines(body: string): readonly string[] | undefined {
+  const lines = visibleLines(body);
+  const start = lines.findIndex(line => LOG_HEADING.test(line));
+  if (start === -1) {
+    return undefined;
+  }
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex(line => HEADING.test(line));
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+// The entries of the lines of a list. A line that is not an item goes on with the item
+// before it, so an entry may be written over several lines.
+function entriesOf(lines: readonly string[]): readonly string[] {
+  let entries: readonly string[] = [];
+  for (const line of lines.map(each => each.trim()).filter(Boolean)) {
+    const item = ITEM.exec(line)?.[1];
+    const last = entries.at(-1);
+    if (item !== undefined) {
+      entries = [...entries, item];
+    } else if (last === undefined) {
+      throw new Error(NOT_AN_ITEM);
+    } else {
+      entries = [...entries.slice(0, -1), `${last} ${line}`];
+    }
+  }
+  return entries.filter(entry => entry !== '');
+}
+
+/**
+ * The entries a pull request description lists under "## Change log": what a user of the
+ * package would notice, one list item each. `defaultEntry` is for authors that cannot write
+ * the section, such as a dependency bot; it counts only when the section is missing.
+ */
+export function readChangeLog(
+  body: string,
+  defaultEntry = '',
+): readonly string[] {
+  const lines = changeLogLines(body);
+  const fallback = defaultEntry.trim();
+  if (lines === undefined && fallback !== '') {
+    return [fallback];
+  }
+  const entries = entriesOf(lines ?? []);
+  if (entries.length === 0) {
+    throw new Error(NO_LOG);
+  }
+  return entries;
+}
+
+/** What a release brings: its version, the day it was set, and its change log entries. */
+export interface Release {
+  readonly version: string;
+  /** yyyy-mm-dd */
+  readonly date: string;
+  readonly entries: readonly string[];
+}
+
+// The heading of a release in a change log, with its version and its day.
+const RELEASE = /^## (\S+) - (\d{4}-\d{2}-\d{2})\s*$/u;
+
+/** A release as a change log shows it: its heading, then its entries as a list. */
+export function releaseSection({ version, date, entries }: Release): string {
+  return [
+    `## ${version} - ${date}`,
+    '',
+    ...entries.map(each => `- ${each}`),
+  ].join('\n');
+}
+
+/**
+ * A change log with `release` as its newest release: under what the text holds before its
+ * first release, and above the releases it has. A text whose newest release has the same
+ * version gets that release replaced, so writing a release twice changes nothing.
+ */
+export function withRelease(text: string, release: Release): string {
+  const lines = text.split('\n');
+  const starts = lines.flatMap((line, index) =>
+    RELEASE.test(line) ? [index] : [],
+  );
+  const [first = lines.length, second = lines.length] = starts;
+  const same = RELEASE.exec(lines[first] ?? '')?.[1] === release.version;
+  const parts = [
+    lines.slice(0, first).join('\n').trim(),
+    releaseSection(release),
+    lines
+      .slice(same ? second : first)
+      .join('\n')
+      .trim(),
+  ];
+  return `${parts.filter(part => part !== '').join('\n\n')}\n`;
+}
+
+/**
+ * Whether the newest release of a change log is `version` with exactly these entries. The
+ * day it shows does not count.
+ */
+export function holdsRelease(
+  text: string,
+  version: string,
+  entries: readonly string[],
+): boolean {
+  const heading = text.split('\n').find(line => RELEASE.test(line)) ?? '';
+  const date = RELEASE.exec(heading)?.[2];
+  return (
+    date !== undefined && withRelease(text, { version, date, entries }) === text
+  );
+}
+
 function parseVersion(text: string): Version {
   const parsed = versionSchema.safeParse(text);
   if (!parsed.success) {

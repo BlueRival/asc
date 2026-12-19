@@ -6,6 +6,20 @@
 
 <!-- What you ran and what you tried by hand. -->
 
+## Change log
+
+<!--
+Required. A list of what a user of the package would notice, one item each:
+
+  - Fixed: a get that never ended when a layer threw.
+
+A change with nothing for users has one item that starts with "Internal:".
+The release bot writes these items into CHANGELOG.md and into the release history on the
+project's page. Do not edit those two files by hand.
+-->
+
+-
+
 ## Change scope
 
 <!--

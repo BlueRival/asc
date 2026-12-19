@@ -32,7 +32,14 @@ describe('rebuildBranch', () => {
 
   it('puts the commits of the branch on the new tip, without the version commit', () => {
     git(repo, ['checkout', '-q', 'change']);
-    setVersion({ repo, baseRef: 'main~1', scope: 'revision', bot: BOT });
+    setVersion({
+      repo,
+      baseRef: 'main~1',
+      scope: 'revision',
+      bot: BOT,
+      entries: ['Fixed: a.'],
+      today: '2026-01-02',
+    });
     git(repo, ['checkout', '-q', 'main']);
 
     const result = rebuild();

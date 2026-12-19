@@ -6,32 +6,6 @@
 
 - Internal: a release asks bluerival.com to deploy, so the home page shows the new version at once.
 
-## 3.0.4 - 2026-12-19
-
-- Removed: the setting `onError` and the types `OnError`, `Failure` and `Operation`. A layer handles its own errors.
-- Changed: a layer that throws does not have the key. `get()` rejects only when the `get` of the config fails: with what it threw, as it was thrown.
-- Withdrawn: version 3.0.3. Use this version or a newer one.
-
-## 3.0.3 - 2026-12-19
-
-- Changed: the optional `validate` function replaces the required `schema`. `schema: user` becomes `validate: value => user.parse(value)`.
-- Changed: asc installs no other package. zod is no longer installed with it.
-- Changed: what `validate` throws reaches your code as it is.
-- Added: the types `ValidatedConfig` and `TrustedConfig`. The types need TypeScript 5.4 or newer.
-- Withdrawn: versions 3.0.0 to 3.0.2. Use this version or a newer one.
-
-## 3.0.2 - 2026-12-18
-
-- Withdrawn. Do not use this version: use 3.0.3 or newer.
-
-## 3.0.1 - 2026-12-18
-
-- Withdrawn. Do not use this version: use 3.0.3 or newer.
-
-## 3.0.0 - 2026-12-17
-
-- Withdrawn. Do not use this version: use 3.0.3 or newer.
-
 ## 2.1.5 - 2024-10-26
 
 ## 2.1.4 - 2024-07-31

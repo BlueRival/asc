@@ -44,30 +44,12 @@ What changes for your code when you move from version 2:
 | The timers of the memory layer keep the process running until they end.                        | The timers of the memory layer do not keep the process running.                                                               |
 | Runs on Node.js 16.10.0 and newer.                                                             | Runs on Node.js 22.18.0 and newer.                                                                                            |
 
-### From 3.0.0, 3.0.1, 3.0.2 or 3.0.3
-
-Versions 3.0.0 to 3.0.2 required a `schema` and installed zod. Versions 3.0.0 to 3.0.3 had the setting `onError`.
-Do not use them: use 3.0.4 or newer.
-
-| 3.0.0 to 3.0.3                                                           | 3.0.4 and newer                                                                                |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `schema` is required.                                                    | `schema` is gone, and a config that has it throws. Pass `validate`, or nothing.                |
-| `schema: user`, with a schema of zod.                                    | `validate: value => user.parse(value)`                                                         |
-| A schema may check a value asynchronously.                               | `validate` returns the value at once. One that returns a promise is refused.                   |
-| A value that does not match gives an error of ASC that lists the issues. | A value that `validate` refuses gives the error that `validate` threw: with zod, a `ZodError`. |
-| The types `Schema`, `SchemaIssue` and `SchemaResult`.                    | The type `Validate`.                                                                           |
-| `npm install asc` installs zod too.                                      | `npm install asc` installs ASC and nothing else.                                               |
-| `onError` gets each error of a layer.                                    | `onError` is gone, and a config that has it throws. A layer handles its own errors.            |
-| `get()` rejects when a layer failed and no layer has the key.            | `get()` rejects only when the `get` of the config fails: with what it threw, as it was thrown. |
-| The types `OnError`, `Failure` and `Operation`.                          | None of them.                                                                                  |
-
 ## Versions and Support
 
-| Version         | Branch | npm tag  | What it gets                |
-| --------------- | ------ | -------- | --------------------------- |
-| 3.0.4 and newer | `main` | `latest` | New features and all fixes. |
-| 3.0.0 to 3.0.3  | none   | none     | Nothing. Move to 3.0.4.     |
-| 2 and older     | none   | none     | Nothing.                    |
+| Version     | Branch | npm tag  | What it gets                |
+| ----------- | ------ | -------- | --------------------------- |
+| 3           | `main` | `latest` | New features and all fixes. |
+| 2 and older | none   | none     | Nothing.                    |
 
 ## Install
 

@@ -214,7 +214,7 @@ describe('ASC with validate', () => {
     assert.equal(source.calls(), 2);
   });
 
-  it('rejects a get with the last error of validate alone when it refuses more than one value', async () => {
+  it('rejects a get with the error of validate for the value of the source alone when it refuses more than one value', async () => {
     const checks = new MockValidate();
     const layers = [new MockLayer<string>(), new MockLayer<string>()];
     layers[0]?.stored.set('k', CORRUPT);
@@ -252,22 +252,19 @@ describe('ASC with validate', () => {
     );
   });
 
-  it('rejects with the error of validate, the last one thrown, when a layer failed before it and the source has no value', async () => {
-    const down = new Error('layer down');
+  it('resolves to undefined when a layer failed, validate refused the value of another, and the source has no value', async () => {
     const checks = new MockValidate();
     const corrupt = new MockLayer<string>();
     corrupt.stored.set('k', CORRUPT);
     const asc = new ASC({
       validate: checks.validate,
       memory: NO_MEMORY,
-      layers: [new MockLayer<string>(down), corrupt],
+      layers: [new MockLayer<string>(new Error('layer down')), corrupt],
       get: miss,
     });
 
-    const thrown = await rejection(asc.get('k'));
-
+    assert.equal(await asc.get('k'), undefined);
     assert.equal(checks.thrown.length, 1);
-    assert.equal(thrown, checks.thrown[0]);
   });
 
   it('does not call validate for a key that no layer has', async () => {

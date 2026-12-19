@@ -116,7 +116,7 @@ describe.each(MODES)('layers that fail, %s', mode => {
     );
   });
 
-  it('rejects with the error of the source alone, the last one thrown, when every layer and the source failed', async () => {
+  it('rejects with the error of the source alone when every layer and the source failed', async () => {
     const asc = cacheOf(mode, {
       memory: NO_MEMORY,
       layers: layersFailingAt(POSITIONS, ['get']),
@@ -129,22 +129,16 @@ describe.each(MODES)('layers that fail, %s', mode => {
     });
   });
 
-  it('rejects with the error of the last layer that failed when no layer and no source has the key', async () => {
+  it('resolves to undefined when layers failed and nothing has the key, with a source and without one', async () => {
     const layers = layersFailingAt([0, 1], ['get']);
-    const withSource = cacheOf(mode, {
-      memory: NO_MEMORY,
-      layers,
-      get: miss,
-    });
+    const withSource = cacheOf(mode, { memory: NO_MEMORY, layers, get: miss });
     const withoutSource = cacheOf(mode, { memory: NO_MEMORY, layers });
 
-    await assert.rejects(withSource.get('k'), { message: 'layer 1 failed' });
-    await assert.rejects(withoutSource.get('k'), {
-      message: 'layer 1 failed',
-    });
+    assert.equal(await withSource.get('k'), undefined);
+    assert.equal(await withoutSource.get('k'), undefined);
   });
 
-  it('rejects with the value itself when what the last layer threw is not an Error', async () => {
+  it('rejects with the value itself when what the source threw is not an Error', async () => {
     const asc = cacheOf(mode, {
       memory: NO_MEMORY,
       // A layer written in JavaScript can reject with a value that is not an Error.
@@ -238,7 +232,7 @@ describe.each(MODES)('layers that fail, %s', mode => {
     assert.equal(await asc.get('k'), 'k 1');
     await asc.set('k', 'set value');
     await asc.clear('k');
-    await assert.rejects(alone.get('k'), { message: 'get threw at once' });
+    assert.equal(await alone.get('k'), undefined);
   });
 
   it('asks a layer again on the next get after it failed', async () => {

@@ -17,15 +17,6 @@ interface Found<V> {
   readonly index: number;
 }
 
-// Asks a layer for a key. A get that throws at once gives a promise that rejects, as a get
-// that is async does.
-async function ask<K, V>(
-  layer: CacheLayer<K, V>,
-  key: K,
-): Promise<V | undefined> {
-  return await layer.get(key);
-}
-
 // One lookup of a key. The turn tells it from every other lookup of that key.
 interface Task<K> {
   readonly id: string;
@@ -43,6 +34,8 @@ interface Pending<V> {
 export class ASC<K, V> {
   readonly #check: (value: V) => V;
   readonly #layers: readonly CacheLayer<K, V>[];
+  // The get of the config, when it has one: the only layer that can fail a get.
+  readonly #origin: CacheLayer<K, V> | undefined;
   // One lookup per key at a time: a get of a key that is being looked up waits for it.
   // A set or clear of the key removes the entry, at its start and at its end, so a get that
   // comes after it starts a new lookup.
@@ -68,14 +61,15 @@ export class ASC<K, V> {
     const memory = new Memory<K, V>(ttl, timers);
     this.#check = settings.check;
     this.#layers = disabled ? settings.layers : [memory, ...settings.layers];
+    this.#origin = settings.origin ? settings.layers.at(-1) : undefined;
   }
 
   /**
    * The value of the first layer that has the key, after each layer before it got the value.
-   * A layer that throws is passed over, and the next layer is asked. Resolves to undefined
-   * when no layer has the key and none threw. Rejects when no layer has the key and one
-   * threw: with what the last of them threw, as it was thrown. A value that the validate of
-   * the config refuses counts as its layer throwing what validate threw.
+   * A layer that throws, or whose value the validate of the config refuses, is passed over
+   * as a layer that does not have the key. Resolves to undefined when nothing has the key.
+   * Rejects only when the get of the config is reached and throws, or validate refuses its
+   * value: with what was thrown, as it was thrown.
    */
   async get(key: K): Promise<V | undefined> {
     const id = keyId(key);
@@ -175,25 +169,30 @@ export class ASC<K, V> {
     return value;
   }
 
-  // Asks one layer after the other: a layer is asked only when the ones before it missed
-  // or failed. Each layer that fails replaces the one that failed before it. When no layer
-  // has the key, this rejects with what the last of them threw, as it was thrown.
+  // Asks one layer after the other: a layer is asked only when the ones before it did not
+  // have the key.
   async #find(key: K): Promise<Found<V>> {
-    let failed: Promise<V | undefined> | undefined;
     for (const [index, layer] of this.#layers.entries()) {
-      const asked = ask(layer, key);
-      try {
-        const value = await asked;
-        if (value !== undefined) {
-          return { value, index };
-        }
-      } catch {
-        failed = asked;
+      const value = await this.#ask(layer, key);
+      if (value !== undefined) {
+        return { value, index };
       }
     }
-    // The promise of the layer itself, so nothing here changes what it rejected with.
-    await failed;
     return { value: undefined, index: this.#layers.length };
+  }
+
+  // What a layer has for the key. A layer that throws does not have it: what a layer does
+  // about its own errors is the business of the layer. The get of the config is the origin
+  // of the values, so what it throws ends the get, as it was thrown.
+  async #ask(layer: CacheLayer<K, V>, key: K): Promise<V | undefined> {
+    if (layer === this.#origin) {
+      return await layer.get(key);
+    }
+    try {
+      return await layer.get(key);
+    } catch {
+      return undefined;
+    }
   }
 
   // Calls the method on each layer in order. A layer that throws is passed over: its error

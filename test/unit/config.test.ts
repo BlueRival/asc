@@ -21,6 +21,7 @@ describe('parseConfig', () => {
     assert.equal(settings.layers.length, 2);
     assert.equal(settings.layers[0], layer);
     assert.equal(await settings.layers[1]?.get('k'), 'value');
+    assert.equal(settings.origin, true);
   });
 
   it('keeps a layer that is an instance of a class, with the methods of its class', () => {
@@ -32,7 +33,10 @@ describe('parseConfig', () => {
     }
     const layer = new Layer();
 
-    assert.equal(parseConfig({ layers: [layer] }).layers[0], layer);
+    const settings = parseConfig({ layers: [layer] });
+
+    assert.equal(settings.layers[0], layer);
+    assert.equal(settings.origin, false);
   });
 
   it('with validate, calls each method on the layer it was given', async () => {

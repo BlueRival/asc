@@ -91,6 +91,8 @@ export interface Settings<K, V> {
   readonly memory: { readonly disabled: boolean; readonly ttl: number };
   /** With validate, the get of each layer returns only a value that validate returned. */
   readonly layers: readonly CacheLayer<K, V>[];
+  /** True when the last of the layers is the get of the config: the origin of the values. */
+  readonly origin: boolean;
 }
 
 /** A value whose fields can be read: the settings, or one of the objects in them. */
@@ -268,5 +270,9 @@ export function parseConfig<K, V>(config: Unchecked): Settings<K, V> {
   if (values.layers.length === 0) {
     throw new Error(NO_LAYER);
   }
-  return { ...values, memory: memoryOf(config.memory) };
+  return {
+    ...values,
+    memory: memoryOf(config.memory),
+    origin: config.get !== undefined,
+  };
 }

@@ -174,7 +174,7 @@ describe.each(MODES)('ASC %s', mode => {
     assert.deepEqual([failing.gets, failing.sets, failing.clears], [1, 2, 1]);
   });
 
-  it('rejects with the last error itself when more than one layer failed', async () => {
+  it('rejects with the error of the source itself when a layer failed before it', async () => {
     const source = new Error('source');
     const { asc } = create(mode, {
       layers: [new MockLayer<string>(new Error('first'))],
@@ -187,14 +187,15 @@ describe.each(MODES)('ASC %s', mode => {
     await assert.rejects(asc.get('k'), (thrown: Error) => thrown === source);
   });
 
-  it('rejects with the error itself when one layer failed and no layer has the key', async () => {
-    const only = new Error('only');
+  it('rejects when the get of the config throws at once, as when it rejects', async () => {
     const { asc } = create(mode, {
       memory: NO_MEMORY,
-      layers: [new MockLayer<string>(only), new MockLayer<string>()],
+      get: () => {
+        throw new Error('threw at once');
+      },
     });
 
-    await assert.rejects(asc.get('k'), (thrown: Error) => thrown === only);
+    await assert.rejects(asc.get('k'), { message: 'threw at once' });
   });
 
   it('rejects every waiting get when the lookup fails, and asks again on the next get', async () => {

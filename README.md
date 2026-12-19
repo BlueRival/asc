@@ -17,7 +17,7 @@ ASC:
 - Looks a key up once at a time: parallel gets of the same key share one lookup.
 - Checks every value with a function of yours, when you give it one: the values of `set()` and the values your layers
   return. With a schema library that function is one line.
-- Goes on to the next layer when a layer fails. A get fails only when no layer has the value.
+- Ignores a layer that fails, and asks the next one. A get fails only when your source fails.
 - Checks its config when you create it, and throws an error that lists every problem.
 - Has no dependencies. `npm install asc` installs ASC and nothing else.
 
@@ -34,7 +34,7 @@ What changes for your code when you move from version 2:
 | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `const ASC = require('asc')`                                                                   | `const { ASC } = require('asc')`, or `import ASC from 'asc'`                                                                  |
 | No check of the values.                                                                        | `validate`, which you may pass: a function that returns the value or throws. See [Values and validate](#values-and-validate). |
-| A value of a layer is used as it is.                                                           | With `validate`, a value of a layer that it refuses is an error of that layer, and ASC goes on to the next layer.             |
+| A value of a layer is used as it is.                                                           | With `validate`, a layer whose value it refuses does not have the key, and ASC goes on to the next layer.                     |
 | `set()` passes any value to the layers.                                                        | With `validate`, `set()` rejects a value that it refuses, before any layer gets it.                                           |
 | After a get that found nothing or failed, each later get of that key returned the same result. | Each get of a key that is not in memory asks the layers again.                                                                |
 | `memory.ttl: 0` means 1000 ms.                                                                 | `memory.ttl` is from 1 to 2147483647 ms, and 0 throws. The default is still 1000 ms.                                          |
@@ -58,7 +58,7 @@ Do not use them: use 3.0.4 or newer.
 | The types `Schema`, `SchemaIssue` and `SchemaResult`.                    | The type `Validate`.                                                                           |
 | `npm install asc` installs zod too.                                      | `npm install asc` installs ASC and nothing else.                                               |
 | `onError` gets each error of a layer.                                    | `onError` is gone, and a config that has it throws. A layer handles its own errors.            |
-| `get()` rejects with an `AggregateError` when several layers failed.     | `get()` rejects with what the last layer threw, as it was thrown.                              |
+| `get()` rejects when a layer failed and no layer has the key.            | `get()` rejects only when the `get` of the config fails: with what it threw, as it was thrown. |
 | The types `OnError`, `Failure` and `Operation`.                          | None of them.                                                                                  |
 
 ## Versions and Support
@@ -178,17 +178,20 @@ Throws when the config is not valid. The error lists every problem.
 
 ### asc.get(key)
 
-Resolves to the value of the first layer that has the key, after each layer before it got the value. A layer that
-throws is passed over, and the next layer is asked. Resolves to undefined when no layer has the key and none threw.
+Resolves to the value of the first layer that has the key, after each layer before it got the value. Resolves to
+undefined when nothing has the key.
 
-Rejects when no layer has the key and at least one threw: with what the last of them threw, as it was thrown. When
-the `get` of the config throws, that is the last one.
+A layer of `layers` either returns a value, or does not have the key. One that throws does not have the key, whatever
+it threw and why: ASC asks the next one.
+
+The `get` of the config is the source of the values. When ASC reaches it and it throws, `get()` rejects with what it
+threw, as it was thrown:
 
 ```ts
 try {
   const user = await users.get(id);
 } catch (error) {
-  // No layer had the user, and this is what the last layer that failed threw.
+  // What database.findUser(id) threw.
 }
 ```
 
@@ -261,12 +264,12 @@ const users = new ASC({ validate: user, get: findUser });
 What holds for `validate`:
 
 - It returns the value, or throws. What it throws is what you get, as it is: ASC puts no error of its own around
-  it. With zod that is a `ZodError`. `set()` rejects with it. For a value of a layer it counts as that layer
-  throwing: ASC asks the next layer. When a later layer has a valid value, that value replaces the bad one in the
-  layer that had it. When no layer has one, `get()` rejects as [asc.get(key)](#ascgetkey) says.
+  it. With zod that is a `ZodError`. `set()` rejects with it. A layer whose value it refuses does not have the key:
+  ASC asks the next one, and when a later layer or the source has a valid value, that value replaces the bad one.
+  When it refuses the value of the `get` of the config, `get()` rejects with what it threw.
 - It returns at once. A `validate` that returns a promise does not compile. One that returns a promise all the same
-  makes each `set()` reject with a `TypeError`, and each layer that returns a value count as throwing it. The same
-  holds for a `validate` that returns `undefined`.
+  makes each `set()` reject with a `TypeError`, and refuses each value of a layer and of the source the same way.
+  The same holds for a `validate` that returns `undefined`.
 - It gives the type of a value: `get()` resolves to what `validate` returns, or to undefined. The `get` of the config
   may then resolve to a value of any type, such as what `JSON.parse` returned.
 
@@ -282,16 +285,17 @@ To type a config before you pass it, use `ValidatedConfig<K, V>` for a config wi
 
 ### Errors
 
-ASC has one job: to answer from the fastest layer that has the value, and to keep the layers in step with the source.
-What a layer does about its own errors is the layer's job: a layer that should log, count or retry does so in its own
-`get`, `set` and `clear`.
+ASC has one job: to answer for a source from the fastest layer that has the value, and to keep the layers in step
+with that source. The errors of a layer are not part of that job. A layer that should log, count, retry or report an
+error does so in its own `get`, `set` and `clear`.
 
-- In `get()`, a layer that throws is passed over. Each thing thrown replaces the one before it. A value that is
-  found is returned, and what was thrown before it is dropped. When nothing is found, `get()` rejects with the last
-  thing thrown, as it was thrown.
-- In `set()` and `clear()`, and when a get fills a faster layer, a layer that throws is passed over and the call
-  goes on to the next layer. The call resolves.
-- `set()` rejects only when `validate` refuses the value, or when the key cannot be written as JSON.
+- A layer of `layers` that throws is ignored: in `get()` it does not have the key, and in `set()`, in `clear()` and
+  when a get fills it, the call goes on to the next layer and resolves. That holds for anything thrown, for any
+  reason.
+- `get()` rejects when the `get` of the config throws, or when `validate` refuses its value: with what was thrown,
+  as it was thrown, an `Error` or not. Without a `get` in the config, `get()` never rejects for what a layer did.
+- `set()` rejects when `validate` refuses the value.
+- Each call rejects when the key cannot be written as JSON.
 
 ### What ASC does not do
 

@@ -284,7 +284,11 @@ jobs:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           PULL_REQUEST: ${{ steps.version.outputs.number }}
           TIP: ${{ steps.version.outputs.tip }}
+          OLD: ${{ steps.pr.outputs.old }}
         run: |
+          # GitHub may report the head the queue pushed over (OLD) for a while after the
+          # push. That is not a move: wait until it shows TIP, up to 30 reads.
+          stale=0
           while true; do
             now="$(gh pr view "$PULL_REQUEST" --repo "$REPO" --json state,headRefOid --jq '.state + " " + .headRefOid')"
             case "$now" in
@@ -298,10 +302,22 @@ jobs:
                 exit 0
                 ;;
             esac
-            if [ "${now#* }" != "$TIP" ]; then
-              echo "The branch moved: it needs a new approval."
-              exit 0
-            fi
+            case "${now#* }" in
+              "$TIP") ;;
+              "$OLD")
+                stale=$((stale + 1))
+                if [ "$stale" -gt 30 ]; then
+                  echo "::error::GitHub still shows $OLD as the head after 30 reads: approve the pull request again."
+                  exit 1
+                fi
+                sleep 20
+                continue
+                ;;
+              *)
+                echo "The branch moved: it needs a new approval."
+                exit 0
+                ;;
+            esac
             # gh exits with 8 while a check is pending, and fails before the first check
             # reports: both wait.
             checks="$(gh pr checks "$PULL_REQUEST" --repo "$REPO" --required --json name,bucket 2>/dev/null)" || true

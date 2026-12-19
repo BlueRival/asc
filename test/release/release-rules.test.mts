@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import {
   highestVersion,
-  majorRuntimeUpdates,
   nextVersion,
   parseManifest,
   parseScope,
@@ -11,7 +10,6 @@ import {
   readChangeScope,
   unpublishedPredecessor,
   withRelease,
-  type Manifest,
 } from '../../.github/scripts/release-rules.mts';
 
 const MISSING =
@@ -133,19 +131,8 @@ describe('highestVersion', () => {
   });
 });
 
-// A package.json as it is on disk: what the rules read, and more.
-interface PackageFile {
-  readonly version?: string;
-  readonly dependencies?: Readonly<Record<string, string>>;
-  readonly devDependencies?: Readonly<Record<string, string>>;
-}
-
-function manifest(file: PackageFile): Manifest {
-  return parseManifest(JSON.stringify({ version: '1.0.0', ...file }));
-}
-
 describe('parseManifest', () => {
-  it('reads the version and the runtime dependencies, and lets the rest pass', () => {
+  it('reads the version, and lets the rest pass', () => {
     const text = JSON.stringify({
       name: 'sample',
       version: '1.2.3',
@@ -153,10 +140,7 @@ describe('parseManifest', () => {
       devDependencies: { two: '2.0.0' },
     });
 
-    assert.deepEqual(parseManifest(text), {
-      version: '1.2.3',
-      dependencies: { one: '^1.0.0' },
-    });
+    assert.deepEqual(parseManifest(text), { version: '1.2.3' });
   });
 
   it('refuses a package.json without a version', () => {
@@ -165,55 +149,6 @@ describe('parseManifest', () => {
         'package.json is not valid:\n' +
         '  version: Invalid input: expected string, received undefined',
     });
-  });
-});
-
-describe('majorRuntimeUpdates', () => {
-  const base: PackageFile = {
-    dependencies: { async: '^3.2.6', doublescore: '^1.0.2' },
-    devDependencies: { vitest: '^3.1.3' },
-  };
-
-  it('names a runtime dependency whose major version changes', () => {
-    const head = {
-      ...base,
-      dependencies: { async: '^4.0.0', doublescore: '^1.0.2' },
-    };
-
-    assert.deepEqual(majorRuntimeUpdates(manifest(base), manifest(head)), [
-      'async',
-    ]);
-  });
-
-  it('names a runtime dependency that is added or removed', () => {
-    const head = { ...base, dependencies: { async: '^3.2.6', other: '1.0.0' } };
-
-    assert.deepEqual(majorRuntimeUpdates(manifest(base), manifest(head)), [
-      'doublescore',
-      'other',
-    ]);
-  });
-
-  it('names nothing for a minor or revision update of a runtime dependency', () => {
-    const head = {
-      ...base,
-      dependencies: { async: '^3.9.0', doublescore: '~1.0.3' },
-    };
-
-    assert.deepEqual(majorRuntimeUpdates(manifest(base), manifest(head)), []);
-  });
-
-  it('names nothing for any update of a development dependency', () => {
-    const head = {
-      ...base,
-      devDependencies: { vitest: '^9.0.0', eslint: '^10.0.0' },
-    };
-
-    assert.deepEqual(majorRuntimeUpdates(manifest(base), manifest(head)), []);
-  });
-
-  it('reads a package without runtime dependencies', () => {
-    assert.deepEqual(majorRuntimeUpdates(manifest({}), manifest({})), []);
   });
 });
 

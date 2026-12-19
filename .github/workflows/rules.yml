@@ -1,9 +1,9 @@
 name: Rules
 
 # Every pull request states the scope of its change and its change log entries in its
-# description. These checks read both, then put the pull request in the release queue
-# (release-queue.yml), which sets the version and merges, one pull request at a time.
-# See "Releases" in README.md.
+# description. These checks read both. A maintainer's approval then puts the pull request in
+# the release queue (release-queue.yml), which sets the version and merges, one pull request
+# at a time. See "Releases" in README.md.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review]
@@ -46,8 +46,6 @@ jobs:
     name: Change log
     needs: scope
     runs-on: ubuntu-latest
-    outputs:
-      held: ${{ steps.hold.outputs.held }}
     env:
       SCOPE: ${{ needs.scope.outputs.scope }}
       BASE_REF: target/${{ github.event.pull_request.base.ref }}
@@ -78,33 +76,3 @@ jobs:
         run: git fetch --tags "$BASE_REPO" "+refs/heads/$BASE_BRANCH:refs/remotes/target/$BASE_BRANCH"
       - name: Read the change log entries
         run: node .github/scripts/set-version.mts --preview "$SCOPE"
-      # A dependency update needs no person, except a major update of a runtime dependency.
-      # Users of the package install those, so such an update can break them while the
-      # tests here still pass. It waits for a maintainer, and does not enter the queue.
-      - name: Hold a major update of a runtime dependency
-        id: hold
-        if: github.event.pull_request.user.login == 'dependabot[bot]'
-        run: |
-          held="$(node .github/scripts/major-runtime-updates.mts)"
-          echo "held=$held" >> "$GITHUB_OUTPUT"
-          if [ -n "$held" ]; then
-            echo "::notice::Not merged automatically: this is a major update of $held."
-          fi
-
-  # Every pull request from a branch of this repository enters the release queue: only a
-  # maintainer can push one. A draft waits until it is marked ready.
-  queue:
-    name: Queue
-    needs: changelog
-    if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      !github.event.pull_request.draft &&
-      needs.changelog.outputs.held == ''
-    permissions:
-      contents: read
-      statuses: write # the check "Version", which only the queue sets
-    uses: ./.github/workflows/release-queue.yml
-    with:
-      pull_request: ${{ github.event.pull_request.number }}
-    secrets:
-      RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}

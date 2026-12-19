@@ -2,7 +2,7 @@ name: Approval
 
 # Rings the release queue when someone approves a pull request. It holds no token and runs
 # no code: the release queue (release-queue.yml) runs from main, reads the reviews itself,
-# and takes the pull request only when a maintainer approved its current head commit.
+# and takes the pull request only when an admin approved its current head commit.
 on:
   pull_request_review:
     types: [submitted]

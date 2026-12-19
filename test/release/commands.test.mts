@@ -117,7 +117,9 @@ describe('a release script that reads no repository, run as a command', () => {
       environment: {
         HEAD: head,
         BOT_NAME: 'bluerival-release-bot[bot]',
-        APPROVALS: JSON.stringify([{ login: 'wes', role: 'write', commit: head }]),
+        APPROVALS: JSON.stringify([
+          { login: 'wes', role: 'write', commit: head },
+        ]),
       },
     });
 

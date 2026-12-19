@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.7 - 2026-12-19
+
+- Internal: the README and the release lists are shorter.
+
 ## 3.0.6 - 2026-12-19
 
 - Internal: the release job that asks bluerival.com to deploy now runs.

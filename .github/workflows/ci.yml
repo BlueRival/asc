@@ -27,31 +27,20 @@ permissions:
 
 jobs:
   test:
-    # The jobs on Linux keep their names without the system: the rule set of the main branch
-    # requires them by those names.
-    name: Test (${{ matrix.system }}Node ${{ matrix.node }})
-    runs-on: ${{ matrix.runner }}
+    # The rule set of the main branch requires these jobs by their names.
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # macOS on Apple silicon (macos-latest) and on Intel (macos-15-intel), as GitHub
-        # hosts both for public repositories.
-        runner: [ubuntu-latest, macos-latest, macos-15-intel]
         # 22.18.0: the oldest version package.json allows, so that claim is tested. The
         # real runs test the library on 24.0.0. The tests here also run the development
         # scripts, and Node.js before 24.3.0 prints a warning when it runs a TypeScript
         # file, which the tests of those scripts count as a fault. So the 24 line is tested
-        # here from 24.3.0.
+        # here from 24.3.0. The job "macos" below tests the same versions.
         node: ['22.18.0', 22, '24.3.0', 24, 26]
         include:
-          - runner: ubuntu-latest
-            system: ''
-          - runner: macos-latest
-            system: 'macOS arm64, '
-          - runner: macos-15-intel
-            system: 'macOS Intel, '
-          - runner: ubuntu-latest
-            node: 26
+          - node: 26
             latest_lts: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,6 +66,63 @@ jobs:
       - if: matrix.latest_lts
         run: npm run typecheck:package
 
+  # The tests on macOS, on Apple silicon (macos-latest) and on Intel (macos-15-intel), as
+  # GitHub hosts both for public repositories. GitHub runs at most 5 macOS jobs at once for
+  # the whole organization, so each system is one job that runs the tests on every version
+  # of the job "test", one after the other. The packages are installed once: their native
+  # parts use Node-API, which works on every version of Node.js.
+  macos:
+    name: Test (${{ matrix.system.name }})
+    runs-on: ${{ matrix.system.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system:
+          - { runner: macos-latest, name: macOS arm64 }
+          - { runner: macos-15-intel, name: macOS Intel }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      # Each version runs even when one before it failed, so one run shows every failure.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.18.0
+      - name: Test on Node 22.18.0
+        run: npm test
+      - if: ${{ !cancelled() }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Test on Node 22
+        if: ${{ !cancelled() }}
+        run: npm test
+      - if: ${{ !cancelled() }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.3.0
+      - name: Test on Node 24.3.0
+        if: ${{ !cancelled() }}
+        run: npm test
+      - if: ${{ !cancelled() }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test on Node 24
+        if: ${{ !cancelled() }}
+        run: npm test
+      - if: ${{ !cancelled() }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Test on Node 26
+        if: ${{ !cancelled() }}
+        run: npm test
+
   real:
     name: Real run
     uses: ./.github/workflows/real.yml
@@ -85,7 +131,7 @@ jobs:
   # in the summary of the run. Over the limit is a warning, never a failure.
   time:
     name: Test time
-    needs: [test, real]
+    needs: [test, macos, real]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:

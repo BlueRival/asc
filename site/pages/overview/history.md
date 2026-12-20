@@ -1,3 +1,7 @@
+## 3.0.12 - 2026-12-20
+
+- Internal: the release queue no longer stops when GitHub shows its version commit late.
+
 ## 3.0.11 - 2026-12-19
 
 - Internal: a pull request from a fork reaches main through the release queue once an admin approves it.

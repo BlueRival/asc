@@ -1,3 +1,7 @@
+## 3.0.14 - 2026-12-20
+
+- Internal: CodeQL also scans the GitHub Actions workflows.
+
 ## 3.0.13 - 2026-12-20
 
 - Internal: the label `release` starts the release queue again.

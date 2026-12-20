@@ -6,6 +6,9 @@
 // run waits for runners depends on GitHub and on the other runs of the account, not on the
 // code, so those only warn. A metric that cannot be measured, because a service did not
 // answer, warns too.
+//
+// A metric that is recorded only is not held yet: a change neither fails nor warns, and
+// --write records its new value, whichever way it moved.
 
 /** The metrics that the check measures and compares with their bars. */
 export const NAMES = [
@@ -19,13 +22,14 @@ export const NAMES = [
   'scorecard',
   'bestPracticesLevel',
   'mergeToPublishedMinutes',
+  'packageBytes',
 ] as const;
 
 export type MetricName = (typeof NAMES)[number];
 
 interface Rule {
   readonly better: 'higher' | 'lower';
-  readonly worse: 'fails' | 'warns';
+  readonly worse: 'fails' | 'warns' | 'recorded';
 }
 
 /** For each metric: which way is better, and whether worse fails the check or warns. */
@@ -40,6 +44,8 @@ export const METRICS: Readonly<Record<MetricName, Rule>> = {
   scorecard: { better: 'higher', worse: 'fails' },
   bestPracticesLevel: { better: 'higher', worse: 'fails' },
   mergeToPublishedMinutes: { better: 'lower', worse: 'warns' },
+  // Held from the first release that is feature complete.
+  packageBytes: { better: 'lower', worse: 'recorded' },
 };
 
 /** A number for each metric. */
@@ -98,11 +104,21 @@ export function compare(bars: Values, measured: Measured): readonly Finding[] {
   });
 }
 
-/** The bars after each metric that did better moved its bar to its new value. */
+// Whether --write moves the bar of a finding to its value.
+function moves(finding: Finding): boolean {
+  return METRICS[finding.name].worse === 'recorded'
+    ? finding.verdict !== 'same'
+    : finding.verdict === 'better';
+}
+
+/**
+ * The bars after each metric that did better moved its bar to its new value, and each metric
+ * that is recorded only took its new value.
+ */
 export function raised(bars: Values, measured: Measured): Values {
   const next: Record<MetricName, number> = { ...bars };
   for (const finding of compare(bars, measured)) {
-    if (finding.verdict === 'better' && finding.value !== undefined) {
+    if (moves(finding) && finding.value !== undefined) {
       next[finding.name] = finding.value;
     }
   }
@@ -113,6 +129,12 @@ export function raised(bars: Values, measured: Measured): Values {
 export function levelOf(finding: Finding): 'error' | 'warning' | 'notice' {
   if (finding.fails) {
     return 'error';
+  }
+  if (
+    METRICS[finding.name].worse === 'recorded' &&
+    finding.verdict !== 'unmeasured'
+  ) {
+    return 'notice';
   }
   return finding.verdict === 'worse' || finding.verdict === 'unmeasured'
     ? 'warning'
@@ -126,6 +148,9 @@ export function describeFinding(finding: Finding): string {
     return `${name}: not measured. The bar is ${String(bar)}.`;
   }
   const said = `${name}: ${String(value)}`;
+  if (METRICS[name].worse === 'recorded' && verdict !== 'same') {
+    return `${said}, recorded only: the file holds ${String(bar)}. Run \`npm run metrics -- --write\` to record it.`;
+  }
   if (verdict === 'better') {
     return `${said}, better than the bar of ${String(bar)}. Run \`npm run metrics -- --write\` to move the bar.`;
   }

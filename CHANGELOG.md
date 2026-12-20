@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.28 - 2026-12-20
+
+- Internal: the metrics file records the size of the package.
+
 ## 3.0.27 - 2026-12-20
 
 - Internal: Bump actions/dependency-review-action from 5.0.0 to 5.0.1

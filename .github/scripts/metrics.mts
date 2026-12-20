@@ -5,7 +5,7 @@
 //   npm run metrics -- --write   also move the bar of each metric that did better
 //
 // Run `npm test` first: it writes the coverage and the count of the tests into coverage/.
-// The other metrics come from services: npm audit, the OpenSSF Scorecard, the OpenSSF Best
+// npm pack measures the size of the package. The other metrics come from services: npm audit, the OpenSSF Scorecard, the OpenSSF Best
 // Practices badge, GitHub and npm. A service that does not answer leaves its metric
 // unmeasured, which warns. GitHub is asked through gh, which needs GH_TOKEN in a workflow.
 //
@@ -40,6 +40,8 @@ const UNIT_TESTS = 'test/unit';
 const OXLINT = 'node_modules/.bin/oxlint';
 const SERVICE_TIMEOUT_MS = 20_000;
 const MAX_OUTPUT = 50_000_000;
+// npm's own limit for a package is far below this; it only bounds the number.
+const MAX_PACKAGE_BYTES = 10_000_000_000;
 
 const percent = z.number().min(0).max(100);
 const count = z.number().int().min(0).max(1_000_000);
@@ -58,6 +60,7 @@ const barsSchema = z.strictObject({
   bestPracticesProject: z.number().int().min(1).nullable(),
   mergeToPublishedMinutes: z.number().min(0).max(100_000),
   testTimeMinutes: z.number().int().min(1).max(600),
+  packageBytes: z.number().int().min(1).max(MAX_PACKAGE_BYTES),
 });
 
 type Bars = z.output<typeof barsSchema>;
@@ -170,6 +173,20 @@ async function lintFindings(): Promise<number> {
   return lint.diagnostics.length;
 }
 
+// The unpacked size of the package as npm would publish it. npm prints the JSON on stdout and
+// the output of the build that prepack runs on stderr.
+async function packageBytes(): Promise<number> {
+  const schema = z
+    .tuple([z.object({ unpackedSize: z.int().min(1).max(MAX_PACKAGE_BYTES) })])
+    .rest(z.object({}));
+  const packed = parseWith(
+    schema,
+    JSON.parse(await output('npm', ['pack', '--dry-run', '--json'])),
+    'npm pack answered in a form this script does not know',
+  );
+  return packed[0].unpackedSize;
+}
+
 async function scorecard(repo: string): Promise<number> {
   const schema = z.object({ score: z.number().min(0).max(10) });
   const answer = await getJson(
@@ -245,11 +262,12 @@ function measureTests(): Measured {
 
 // The metrics of the code that commands measure. One that fails is left out.
 async function measureCode(): Promise<Measured> {
-  const [findings, audit] = await Promise.all([
+  const [findings, audit, size] = await Promise.all([
     ask('lintFindings', lintFindings),
     ask('vulnerabilities', vulnerabilities),
+    ask('packageBytes', packageBytes),
   ]);
-  return { lintFindings: findings, vulnerabilities: audit };
+  return { lintFindings: findings, vulnerabilities: audit, packageBytes: size };
 }
 
 // The metrics that services give. One that does not answer is left out.

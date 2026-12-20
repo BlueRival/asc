@@ -17,6 +17,7 @@ const bars: Values = {
   functionCoverage: 100,
   lineCoverage: 100,
   testsPerStatement: 2.32,
+  lintFindings: 0,
   vulnerabilities: 0,
   scorecard: 8.7,
   bestPracticesLevel: 0,

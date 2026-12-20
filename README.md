@@ -318,13 +318,13 @@ Things to do:
   `vitest.config.mts`. The tests in `test/unit` run ASC on mocks of its layers and timers, so no test waits for time
   to pass.
 - `.github/metrics.json` holds the health metrics of ASC and a bar for each. A metric may hold its bar or do better,
-  never worse. `npm run metrics`, run after `npm test`, measures each one and compares it with its bar: the coverage
-  of `src`, the tests in `test/unit` for each statement of `src` (fewer is better), known vulnerabilities, the OpenSSF
-  Scorecard score, the level of the OpenSSF Best Practices badge, and the minutes from the merge of the last release
-  to its publication on npm. CI fails when a metric got worse, except the minutes to publication and a metric whose
-  service did not answer, which only warn. When a metric does better, `npm run metrics -- --write` moves its bar;
-  commit the file with your change. Two bars are checked elsewhere: `lintFindings` stays 0 because `npm run lint`
-  fails on any finding, and `testTimeMinutes` is the limit of the test time, described in "Releases".
+  never worse. `npm run metrics`, run after `npm run lint` and `npm test`, measures each one and compares it with its
+  bar: the coverage of `src`, the tests in `test/unit` for each statement of `src` (fewer is better), lint findings,
+  known vulnerabilities, the OpenSSF Scorecard score, the level of the OpenSSF Best Practices badge, and the minutes
+  from the merge of the last release to its publication on npm. CI fails when a metric got worse, except the minutes
+  to publication and a metric whose service did not answer, which only warn. When a metric does better,
+  `npm run metrics -- --write` moves its bar; commit the file with your change. `testTimeMinutes` is the limit of the
+  test time, which CI measures itself: see "Releases".
 - `npm run test:real` builds the package and runs it for real on your machine, with `require` and with `import`: get,
   set and clear through a layer and a source, `validate`, the expiry of memory, and a process that exits by itself
   while a value is still in memory. It also starts two processes that share one layer. Each makes three gets of one

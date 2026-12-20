@@ -9,8 +9,10 @@
 // Practices badge, GitHub and npm. A service that does not answer leaves its metric
 // unmeasured, which warns. GitHub is asked through gh, which needs GH_TOKEN in a workflow.
 //
-// Two numbers of the file are not measured here. lintFindings: `npm run lint` fails on any
-// finding, so it stays 0. testTimeMinutes: the Test time job of CI measures the run it is in.
+// Run `npm run lint` first too: the lint reads the types of the built package.
+//
+// One number of the file is not measured here: testTimeMinutes. The Test time job of CI
+// measures the run it is in.
 
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -35,6 +37,7 @@ const COVERAGE_FILE = 'coverage/coverage-summary.json';
 const TESTS_FILE = 'coverage/tests.json';
 // The tests of src: coverage measures src only, so only these count against its statements.
 const UNIT_TESTS = 'test/unit';
+const OXLINT = 'node_modules/.bin/oxlint';
 const SERVICE_TIMEOUT_MS = 20_000;
 const MAX_OUTPUT = 50_000_000;
 
@@ -47,7 +50,7 @@ const barsSchema = z.strictObject({
   functionCoverage: percent,
   lineCoverage: percent,
   testsPerStatement: z.number().min(0).max(1000),
-  lintFindings: z.literal(0),
+  lintFindings: count,
   vulnerabilities: count,
   scorecard: z.number().min(0).max(10),
   bestPracticesLevel: z.enum(LEVELS),
@@ -155,6 +158,18 @@ async function vulnerabilities(): Promise<number> {
   return audit.metadata.vulnerabilities.total;
 }
 
+async function lintFindings(): Promise<number> {
+  const schema = z.object({
+    diagnostics: z.array(z.object({ message: z.string() })).max(100_000),
+  });
+  const lint = parseWith(
+    schema,
+    JSON.parse(await output(OXLINT, ['--format=json'])),
+    'oxlint answered in a form this script does not know',
+  );
+  return lint.diagnostics.length;
+}
+
 async function scorecard(repo: string): Promise<number> {
   const schema = z.object({ score: z.number().min(0).max(10) });
   const answer = await getJson(
@@ -228,6 +243,15 @@ function measureTests(): Measured {
   };
 }
 
+// The metrics of the code that commands measure. One that fails is left out.
+async function measureCode(): Promise<Measured> {
+  const [findings, audit] = await Promise.all([
+    ask('lintFindings', lintFindings),
+    ask('vulnerabilities', vulnerabilities),
+  ]);
+  return { lintFindings: findings, vulnerabilities: audit };
+}
+
 // The metrics that services give. One that does not answer is left out.
 async function measureServices(bars: Bars): Promise<Measured> {
   const project = readWith(packageSchema, 'package.json');
@@ -235,8 +259,7 @@ async function measureServices(bars: Bars): Promise<Measured> {
     'git+https://github.com/'.length,
     -'.git'.length,
   );
-  const [audit, score, level, minutes] = await Promise.all([
-    ask('vulnerabilities', vulnerabilities),
+  const [score, level, minutes] = await Promise.all([
     ask('scorecard', async () => await scorecard(repo)),
     ask(
       'bestPracticesLevel',
@@ -248,7 +271,6 @@ async function measureServices(bars: Bars): Promise<Measured> {
     ),
   ]);
   return {
-    vulnerabilities: audit,
     scorecard: score,
     bestPracticesLevel: level,
     mergeToPublishedMinutes: minutes,
@@ -263,7 +285,11 @@ const values = (bars: Bars): Values => ({
 
 async function main(): Promise<void> {
   const bars = readWith(barsSchema, BARS_FILE);
-  const measured = { ...measureTests(), ...(await measureServices(bars)) };
+  const [code, services] = await Promise.all([
+    measureCode(),
+    measureServices(bars),
+  ]);
+  const measured = { ...measureTests(), ...code, ...services };
   const findings = compare(values(bars), measured);
   for (const finding of findings) {
     console.log(`::${levelOf(finding)}::${describeFinding(finding)}`);

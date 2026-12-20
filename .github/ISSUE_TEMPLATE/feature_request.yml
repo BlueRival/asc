@@ -1,0 +1,19 @@
+name: Feature request
+description: Something ASC should do and does not.
+type: Feature
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: The problem you want to solve, in your own code.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: How you would call it
+      description: The code you would like to write.
+      render: typescript
+    validations:
+      required: false

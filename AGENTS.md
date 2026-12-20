@@ -11,3 +11,8 @@ ASC is an open-source npm package. Its home page is https://bluerival.com/oss/as
   `site/pages/overview/history.md`: the release bot writes them.
 - `site` is the folder of the home page. Its examples run in `npm run test:real`.
 - Code is TypeScript in `src`, built into `dist`. Coverage stays at 100%.
+- Every change has a GitHub issue, and one pull request per issue. The description says `Closes #<number>`.
+
+## Procedures
+
+Read the file in `.agents/` that matches the work before starting it. `.agents/index.md` lists them.

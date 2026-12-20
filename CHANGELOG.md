@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.24 - 2026-12-20
+
+- Internal: a release is published only from the merge commit of a pull request into main.
+
 ## 3.0.23 - 2026-12-20
 
 - Internal: the health metrics of the project are tracked in one file, and CI fails when one gets worse.

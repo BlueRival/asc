@@ -27,6 +27,45 @@ concurrency:
   queue: max
 
 jobs:
+  # Only the merge commit of a pull request into main, or into main_v<major> for an older major
+  # line, is released. This holds even when a tag gets past the tag rule set, and for a tag
+  # given by hand. Every job that builds, publishes or deploys depends on it.
+  source:
+    name: Merged into main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # the pull request whose merge commit the tag names
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - name: The tag is the merge commit of a pull request into main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -eu
+          commit="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
+          major="${TAG#v}"
+          major="${major%%.*}"
+          candidates='[]'
+          for base in main "main_v$major"; do
+            gh api "repos/$REPO/branches/$base" > /dev/null 2>&1 || continue
+            pulls="$(gh api "repos/$REPO/commits/$commit/pulls" \
+              --jq '[.[] | {number, base: .base.ref} + if .merge_commit_sha then {mergeCommit: .merge_commit_sha} else {} end]')"
+            status="$(gh api "repos/$REPO/compare/$base...$commit" --jq .status)"
+            candidates="$(printf '%s' "$candidates" | jq -c --arg base "$base" --arg status "$status" \
+              --argjson pulls "$pulls" '. + [{base: $base, status: $status, pulls: $pulls}]')"
+          done
+          COMMIT="$commit" CANDIDATES="$candidates" node .github/scripts/release-source.mts
+
   # The rule set of main requires every check of CI on the commit it merges, and a merge of a
   # branch that is up to date with main has the code of that commit. When the tag has the same
   # code as a commit whose CI passed, and the package packed from the tag is the same, byte for
@@ -34,6 +73,7 @@ jobs:
   # for an old tag whose CI kept its package one day only, the real runs below run again.
   tested:
     name: Tested before the merge
+    needs: source
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -92,9 +132,9 @@ jobs:
 
   real:
     name: Real run
-    needs: tested
+    needs: [source, tested]
     # Also when the job above failed: then nothing says the code was tested.
-    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
+    if: ${{ !cancelled() && needs.source.result == 'success' && needs.tested.outputs.tested != 'true' }}
     uses: ./.github/workflows/real.yml
     with:
       ref: ${{ inputs.tag }}
@@ -104,6 +144,7 @@ jobs:
   # on the commit of the workflow, so a tag made before the rule existed is decided by it too.
   npm-tag:
     name: Release order and npm tag
+    needs: source
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -141,10 +182,10 @@ jobs:
 
   publish:
     name: Publish to npm
-    needs: [tested, real, npm-tag]
+    needs: [source, tested, real, npm-tag]
     # Once the real runs passed, or once CI passed them on the same code and package.
     if: >-
-      !cancelled() && needs.npm-tag.result == 'success' &&
+      !cancelled() && needs.source.result == 'success' && needs.npm-tag.result == 'success' &&
       (needs.real.result == 'success' || needs.tested.outputs.tested == 'true')
     runs-on: ubuntu-latest
     permissions:

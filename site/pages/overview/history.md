@@ -1,3 +1,7 @@
+## 3.0.21 - 2026-12-20
+
+- Internal: Bump ossf/scorecard-action from 2.5.0 to 2.6.0
+
 ## 3.0.20 - 2026-12-20
 
 - Internal: Bump prettier from 3.10.2 to 3.10.3

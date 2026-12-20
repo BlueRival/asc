@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.22 - 2026-12-20
+
+- Internal: Bump oxlint from 1.95.0 to 1.98.0
+
 ## 3.0.21 - 2026-12-20
 
 - Internal: Bump ossf/scorecard-action from 2.5.0 to 2.6.0

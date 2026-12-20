@@ -1,3 +1,7 @@
+## 3.0.16 - 2026-12-20
+
+- Release automation: a pull request that waits more than an hour for its checks is still merged.
+
 ## 3.0.15 - 2026-12-20
 
 - Internal: a contributing guide, a code of conduct, issue forms and weekly Dependabot updates.

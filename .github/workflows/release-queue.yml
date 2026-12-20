@@ -53,6 +53,8 @@ jobs:
     permissions:
       contents: read
       statuses: write # the check "Version"
+      checks: read # waiting for the required checks
+      pull-requests: write # reading the pull request while it waits, and taking the label off
     # One pull request at a time, in the order they came. A waiting run is never dropped.
     concurrency:
       group: release-queue
@@ -62,7 +64,8 @@ jobs:
       REPO: ${{ github.repository }}
     steps:
       # A commit pushed with the token of the workflow itself would not start the checks of
-      # the pull request. The bot's token does.
+      # the pull request. The bot's token does. It lasts one hour, so it is used only up to
+      # the push; the merge gets a token of its own.
       - name: Bot token
         id: bot
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -285,19 +288,20 @@ jobs:
         run: |
           gh api "repos/$REPO/statuses/$TIP" -f state=success -f context=Version \
             -f description="Next in the release queue: merged when the required checks pass."
-      # The bot merges as soon as every required check passes: it may skip the review from a
-      # code owner, which the admin's approval stands in for, and nothing else. The queue
-      # holds until this pull request is merged, so the next one counts its version from this
-      # release. A failed required check ends the turn; a cancelled one waits, because
-      # rerun.yml may run it again.
-      - name: Merge when the checks pass
+      # The queue holds until this pull request is merged, so the next one counts its version
+      # from this release. The wait may take longer than the bot's token lasts, so it reads
+      # with the token of the workflow, which lasts as long as the job. A failed required check
+      # ends the turn; a cancelled one waits, because rerun.yml may run it again.
+      - name: Wait for the required checks
         id: wait
         if: steps.version.outputs.tip
         env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
           PULL_REQUEST: ${{ steps.version.outputs.number }}
           TIP: ${{ steps.version.outputs.tip }}
           OLD: ${{ steps.pr.outputs.old }}
+          BASE_BRANCH: ${{ steps.pr.outputs.base }}
+          TOOLS: ${{ github.workspace }}/tools/.github/scripts
         run: |
           # GitHub may report the head the queue pushed over (OLD) for a while after the
           # push. That is not a move: wait until it shows TIP, up to 30 reads.
@@ -331,28 +335,73 @@ jobs:
                 exit 0
                 ;;
             esac
+            # The checks the branch requires are read each time, so a change to the rules
+            # counts at once. A required check that has not reported yet is not in the list
+            # of checks: it waits.
+            required="$(gh api "repos/$REPO/rules/branches/$BASE_BRANCH" \
+              --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]')"
             # gh exits with 8 while a check is pending, and fails before the first check
             # reports: both wait.
-            checks="$(gh pr checks "$PULL_REQUEST" --repo "$REPO" --required --json name,bucket 2>/dev/null)" || true
+            checks="$(gh pr checks "$PULL_REQUEST" --repo "$REPO" --json name,bucket 2>/dev/null)" || true
             [ -n "$checks" ] || checks='[]'
-            failed="$(jq -r '[.[] | select(.bucket == "fail") | .name] | join(", ")' <<< "$checks")"
-            if [ -n "$failed" ]; then
-              echo "::error::Not merged: required checks failed: $failed"
-              exit 1
-            fi
-            waiting="$(jq '[.[] | select(.bucket != "pass" and .bucket != "skipping")] | length' <<< "$checks")"
-            # A required check that has not reported yet is not in the list, so GitHub may
-            # still refuse the merge. That waits too.
-            if [ "$waiting" = 0 ] && [ "$checks" != '[]' ]; then
-              gh pr merge "$PULL_REQUEST" --repo "$REPO" --merge --admin --match-head-commit "$TIP" || true
-            fi
+            readiness="$(REQUIRED="$required" CHECKS="$checks" node "$TOOLS/merge-readiness.mts")"
+            case "$readiness" in
+              ready)
+                echo "ready=true" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+              "failed: "*)
+                echo "::error::Not merged: required checks failed: ${readiness#failed: }"
+                exit 1
+                ;;
+            esac
             sleep 20
           done
+      # The bot may skip the review from a code owner, which the admin's approval stands in
+      # for, and nothing else. Its token is made now, so the wait above cannot outlast it.
+      - name: Bot token for the merge
+        id: merger
+        if: steps.wait.outputs.ready == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+      # GitHub may still refuse the merge for a short while after the last check passed, so a
+      # refusal is tried again, up to 15 times.
+      - name: Merge
+        id: merge
+        if: steps.wait.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ steps.merger.outputs.token }}
+          PULL_REQUEST: ${{ steps.version.outputs.number }}
+          TIP: ${{ steps.version.outputs.tip }}
+        run: |
+          for attempt in $(seq 15); do
+            if gh pr merge "$PULL_REQUEST" --repo "$REPO" --merge --admin --match-head-commit "$TIP"; then
+              echo "merged=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            state="$(gh pr view "$PULL_REQUEST" --repo "$REPO" --json state,headRefOid --jq '.state + " " + .headRefOid')"
+            case "$state" in
+              "MERGED "*)
+                echo "merged=true" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+              "OPEN $TIP") echo "Refused on attempt $attempt; trying again." ;;
+              *)
+                echo "Closed, or the branch moved: it needs a new approval."
+                exit 0
+                ;;
+            esac
+            sleep 20
+          done
+          echo "::error::GitHub refused the merge 15 times."
+          exit 1
       # The fork's pull request is done: its commits reached main through the queue's own.
       - name: Close the fork's pull request
-        if: steps.wait.outputs.merged == 'true' && steps.pr.outputs.fork == 'true'
+        if: (steps.wait.outputs.merged == 'true' || steps.merge.outputs.merged == 'true') && steps.pr.outputs.fork == 'true'
         env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          GH_TOKEN: ${{ steps.merger.outputs.token || github.token }}
           PULL_REQUEST: ${{ steps.which.outputs.number }}
           CARRIER: ${{ steps.version.outputs.number }}
         run: |
@@ -360,7 +409,7 @@ jobs:
             "Merged into main through #$CARRIER, with its version commit. Thank you."
       # A commit the queue left without merging it may not be merged outside the queue.
       - name: Unmark the commit
-        if: always() && steps.version.outputs.tip && steps.wait.outputs.merged != 'true'
+        if: always() && steps.version.outputs.tip && steps.wait.outputs.merged != 'true' && steps.merge.outputs.merged != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TIP: ${{ steps.version.outputs.tip }}
@@ -371,6 +420,6 @@ jobs:
       - name: Take the label off
         if: always() && steps.which.outputs.number && steps.which.outputs.rang_by == 'pull_request'
         env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
           PULL_REQUEST: ${{ steps.which.outputs.number }}
         run: gh pr edit "$PULL_REQUEST" --repo "$REPO" --remove-label release

@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { type GitEnvironment } from '../../.github/scripts/git.mts';
+import { type Check } from '../../.github/scripts/merge-rules.mts';
 import { makeRepo, removeRepo } from './repo.mts';
 
 const SCRIPTS = fileURLToPath(
@@ -40,6 +41,17 @@ function run(script: string, args: readonly string[], place: Place): Ran {
 
 // A script that does not read a repository runs here.
 const ANYWHERE = SCRIPTS;
+
+// merge-readiness.mts, with the checks Test and Lint required.
+function readiness(checks: readonly Check[]): Ran {
+  return run('merge-readiness.mts', [], {
+    cwd: ANYWHERE,
+    environment: {
+      REQUIRED: JSON.stringify(['Test', 'Lint']),
+      CHECKS: JSON.stringify(checks),
+    },
+  });
+}
 
 describe('a release script that reads no repository, run as a command', () => {
   it('rerun prints rerun, and why, when GitHub found no runner for every failed job', () => {
@@ -139,6 +151,37 @@ describe('a release script that reads no repository, run as a command', () => {
     assert.equal(ran.status, 1);
     assert.equal(ran.stdout, '');
     assert.match(ran.stderr, /^APPROVALS is not a list of approvals:\n /u);
+  });
+
+  it('merge-readiness prints ready, or the checks that wait or failed', () => {
+    assert.deepEqual(
+      readiness([
+        { name: 'Test', bucket: 'pass' },
+        { name: 'Lint', bucket: 'skipping' },
+      ]),
+      { status: 0, stdout: 'ready\n', stderr: '' },
+    );
+    assert.deepEqual(readiness([{ name: 'Lint', bucket: 'pass' }]), {
+      status: 0,
+      stdout: 'wait: Test\n',
+      stderr: '',
+    });
+    assert.deepEqual(readiness([{ name: 'Lint', bucket: 'fail' }]), {
+      status: 0,
+      stdout: 'failed: Lint\n',
+      stderr: '',
+    });
+  });
+
+  it('merge-readiness fails, and says why, when CHECKS is not a list of checks', () => {
+    const ran = run('merge-readiness.mts', [], {
+      cwd: ANYWHERE,
+      environment: { REQUIRED: '["Test"]', CHECKS: '{"name":"Test"}' },
+    });
+
+    assert.equal(ran.status, 1);
+    assert.equal(ran.stdout, '');
+    assert.match(ran.stderr, /^CHECKS is not a list of checks:\n /u);
   });
 
   it('publish-tag prints latest for a version above the latest on npm', () => {

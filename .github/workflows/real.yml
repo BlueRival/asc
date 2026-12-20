@@ -2,8 +2,8 @@ name: Real runs
 
 # Packs ASC as it is published, installs that package, and runs it for real: require and
 # import of the package, get, set and clear through a layer and a source, the validate check,
-# the expiry of memory, a process that exits by itself while a value is still in memory, and
-# two processes that share one layer.
+# the expiry of memory, a process that exits by itself while a value is still in memory, two
+# processes that share one layer, the examples of the home page and the samples of README.md.
 # The package is built once, on the latest LTS version of Node.js, which .nvmrc names. It is
 # then run on each Node.js version that Node.js still supports, on Linux x64: ci.yml says why
 # no other system or processor is needed. Other workflows call this one.
@@ -77,5 +77,9 @@ jobs:
       # needs any other package fails its run.
       - name: Install the packed package
         run: sh test/real/install-package.sh asc-*.tgz
+      # The samples of README.md import zod, as an application of a user does. Only they get
+      # it: the zod the release scripts pin, and no script of a package runs.
+      - name: Install zod for the samples of README.md
+        run: npm ci --prefix .github/scripts --ignore-scripts
       - name: Run the package
-        run: node test/real/run.mts .real/node_modules/asc
+        run: node test/real/run.mts .real/node_modules/asc .github/scripts/node_modules/zod

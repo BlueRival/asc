@@ -38,7 +38,7 @@
     "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json && node lint/must-not-compile.mts",
     "test-watch": "vitest",
     "test": "vitest run --coverage",
-    "test:real": "npm run build && node test/real/run.mts .",
+    "test:real": "npm run build && node test/real/run.mts . node_modules/zod",
     "prepack": "npm run build",
     "prepare": "husky"
   },

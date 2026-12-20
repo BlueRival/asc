@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.25 - 2026-12-20
+
+- Internal: Bump github/codeql-action from 4.39.3 to 4.39.7
+
 ## 3.0.24 - 2026-12-20
 
 - Internal: a release is published only from the merge commit of a pull request into main.

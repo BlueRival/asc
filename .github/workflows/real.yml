@@ -5,8 +5,8 @@ name: Real runs
 # the expiry of memory, a process that exits by itself while a value is still in memory, and
 # two processes that share one layer.
 # The package is built once, on the latest LTS version of Node.js, which .nvmrc names. It is
-# then run on each Node.js version that Node.js still supports, on Linux (x86 and arm64) and on
-# macOS (Apple silicon and Intel). Other workflows call this one.
+# then run on each Node.js version that Node.js still supports, on Linux x64: ci.yml says why
+# no other system or processor is needed. Other workflows call this one.
 on:
   workflow_call:
     inputs:
@@ -17,12 +17,6 @@ on:
           the newest tests.
         type: string
         default: ''
-      macos:
-        description: >-
-          Run on macOS too. The release leaves it out: the rule set of main requires the
-          macOS runs of CI on the same code before the merge that makes the release.
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -57,27 +51,15 @@ jobs:
           retention-days: 1
 
   real:
-    # The jobs on Linux keep their names without the system: the rule set of the main branch
-    # requires them by those names.
-    name: ${{ matrix.system.name }}Node ${{ matrix.node }}
+    name: Node ${{ matrix.node }}
     needs: pack
     # Also when packing failed: this job then fails where it fetches the package. A job that
     # is skipped would count as passed.
     if: ${{ !cancelled() }}
-    runs-on: ${{ matrix.system.runner }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        system: >-
-          ${{ fromJSON(inputs.macos && '[
-            {"runner": "ubuntu-latest", "name": ""},
-            {"runner": "ubuntu-24.04-arm", "name": "Linux arm64, "},
-            {"runner": "macos-latest", "name": "macOS arm64, "},
-            {"runner": "macos-15-intel", "name": "macOS Intel, "}
-          ]' || '[
-            {"runner": "ubuntu-latest", "name": ""},
-            {"runner": "ubuntu-24.04-arm", "name": "Linux arm64, "}
-          ]') }}
         # 22.18.0 and 24.0.0: the oldest versions package.json allows, so the claim is tested.
         node: ['22.18.0', 22, '24.0.0', 24, 26]
     steps:

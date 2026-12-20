@@ -389,13 +389,13 @@ workflow built it, from which commit. To check that a package was built by the r
    the queue says so on the pull request and moves on: rebase the branch on `main`, push, and approve it again.
 
 4. Lint and the type check run on the latest LTS version of Node.js. The tests run on each supported version, on Linux
-   and macOS. So does a real run: the package is built and packed once, on the latest LTS version, as it is
-   published. That one package is then installed and run on each supported version, on Linux (x86 and arm64) and
-   macOS (Apple silicon and Intel). Every check that a pull request runs has to pass before the merge: lint, the type
+   x64. So does a real run: the package is built and packed once, on the latest LTS version, as it is published. That
+   one package is then installed and run on each supported version. No other system or processor is tested, because
+   ASC uses no part of Node.js whose behavior depends on them; the top of `ci.yml` gives the reasons. Every check that a pull request runs has to pass before the merge: lint, the type
    check, the tests, the real runs, CodeQL, the dependency review and npm audit. Before the package is published, the
    release packs it from the tag. When the tag has the same code as the commit whose checks passed, and the package
    is the same, byte for byte, as the one those real runs installed, that package is published. Otherwise the real
-   runs on Linux are repeated with the package built from the tag. The last job of CI writes into the summary of the
+   runs are repeated with the package built from the tag. The last job of CI writes into the summary of the
    run how long the run took, against the limit in `.github/test-time.json`. Over the limit is a warning, not a
    failure.
 5. The queue marks that commit with the check `Version`, waits until the required checks pass, and the release bot

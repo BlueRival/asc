@@ -98,7 +98,6 @@ jobs:
     uses: ./.github/workflows/real.yml
     with:
       ref: ${{ inputs.tag }}
-      macos: false
 
   # npm refuses to publish a version below its latest tag without another tag. Such a
   # version, released after a higher one, gets the tag previous, and latest stays. This runs

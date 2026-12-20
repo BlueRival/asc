@@ -3,7 +3,13 @@ name: CI
 # On every pull request. ASC is worked on with the latest LTS version of Node.js, which
 # .nvmrc names: lint, the type check and the build run on that version only. The tests run
 # on that version, on each older version that Node.js still supports, and on the oldest
-# version of each line that package.json allows, on Linux and on macOS (Apple silicon and Intel).
+# version of each line that package.json allows.
+#
+# Systems and processors (standard F6): the tests and the real runs run on Linux x64 only.
+# Neither the operating system nor the processor can change whether ASC works: src imports
+# no file system, process, path, network or native code, and uses only JavaScript and the
+# timers of Node.js, which behave the same on every system Node.js runs on. ASC has no
+# browser build. Node.js versions do matter, so every supported line is tested.
 #
 # From the day a newer LTS version exists than the one .nvmrc names, the Pack job of the
 # real runs fails, and every real run with it. To move to the new version:
@@ -17,7 +23,7 @@ on:
   workflow_dispatch:
 
 # A new push to a pull request cancels the run of the commit it replaces: only the newest
-# commit can be merged, and the old run would hold macOS runners that the others wait for.
+# commit can be merged, and the old run would hold runners that the others wait for.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -27,16 +33,11 @@ permissions:
 
 jobs:
   test:
-    # The jobs on Linux keep their names without the system: the rule set of the main branch
-    # requires them by those names.
-    name: Test (${{ matrix.system }}Node ${{ matrix.node }})
-    runs-on: ${{ matrix.runner }}
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # macOS on Apple silicon (macos-latest) and on Intel (macos-15-intel), as GitHub
-        # hosts both for public repositories.
-        runner: [ubuntu-latest, macos-latest, macos-15-intel]
         # 22.18.0: the oldest version package.json allows, so that claim is tested. The
         # real runs test the library on 24.0.0. The tests here also run the development
         # scripts, and Node.js before 24.3.0 prints a warning when it runs a TypeScript
@@ -44,14 +45,7 @@ jobs:
         # here from 24.3.0.
         node: ['22.18.0', 22, '24.3.0', 24, 26]
         include:
-          - runner: ubuntu-latest
-            system: ''
-          - runner: macos-latest
-            system: 'macOS arm64, '
-          - runner: macos-15-intel
-            system: 'macOS Intel, '
-          - runner: ubuntu-latest
-            node: 26
+          - node: 26
             latest_lts: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

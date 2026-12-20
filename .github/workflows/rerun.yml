@@ -1,6 +1,6 @@
 name: Re-run
 
-# GitHub cancels a job when no runner takes it, mostly macOS arm64 jobs when its capacity
+# GitHub cancels a job when no runner takes it, mostly when the capacity of a kind of runner
 # is short. That says nothing about the code, but it fails the run, and a failed release
 # holds back every release after it. This runs the failed jobs of such a run again, up to
 # the number of attempts in .github/scripts/rerun-rules.mts. Any other failure waits for a

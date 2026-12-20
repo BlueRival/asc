@@ -1,3 +1,7 @@
+## 3.0.27 - 2026-12-20
+
+- Internal: Bump actions/dependency-review-action from 5.0.0 to 5.0.1
+
 ## 3.0.26 - 2026-12-20
 
 - Internal: Bump @types/node from 26.6.11 to 26.6.12

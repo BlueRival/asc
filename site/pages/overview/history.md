@@ -1,3 +1,7 @@
+## 3.0.19 - 2026-12-20
+
+- Internal: Bump github/codeql-action/upload-sarif from 4.39.3 to 4.39.7
+
 ## 3.0.18 - 2026-12-20
 
 - Internal: procedures for agents and maintainers in `.agents/`.

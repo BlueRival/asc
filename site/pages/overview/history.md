@@ -1,3 +1,7 @@
+## 3.0.15 - 2026-12-20
+
+- Internal: a contributing guide, a code of conduct, issue forms and weekly Dependabot updates.
+
 ## 3.0.14 - 2026-12-20
 
 - Internal: CodeQL also scans the GitHub Actions workflows.

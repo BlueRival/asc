@@ -1,0 +1,14 @@
+{
+  "statementCoverage": 100,
+  "branchCoverage": 100,
+  "functionCoverage": 100,
+  "lineCoverage": 100,
+  "testsPerStatement": 1.05,
+  "lintFindings": 0,
+  "vulnerabilities": 0,
+  "scorecard": 8.7,
+  "bestPracticesLevel": "none",
+  "bestPracticesProject": null,
+  "mergeToPublishedMinutes": 2.8,
+  "testTimeMinutes": 15
+}

@@ -67,6 +67,13 @@ jobs:
       - if: matrix.latest_lts
         run: npm run typecheck
       - run: npm test
+      # The health metrics against their bars in .github/metrics.json: a metric that got worse
+      # fails. It reads the coverage and the count of tests that npm test wrote.
+      - name: Metrics
+        if: matrix.latest_lts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run metrics
       # Builds the package, then checks its types as a user of the package sees them.
       - if: matrix.latest_lts
         run: npm run typecheck:package
@@ -75,7 +82,7 @@ jobs:
     name: Real run
     uses: ./.github/workflows/real.yml
 
-  # The test time ratchet: how long this run took against the limit of .github/test-time.json,
+  # The test time ratchet: how long this run took against testTimeMinutes in .github/metrics.json,
   # in the summary of the run. Over the limit is a warning, never a failure.
   time:
     name: Test time

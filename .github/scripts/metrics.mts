@@ -1,0 +1,294 @@
+// Measures the health metrics of the project and compares each with its bar in
+// .github/metrics.json. See metrics-rules.mts for the ratchet.
+//
+//   npm run metrics              measure and compare: exits with 1 when a metric got worse
+//   npm run metrics -- --write   also move the bar of each metric that did better
+//
+// Run `npm test` first: it writes the coverage and the count of the tests into coverage/.
+// The other metrics come from services: npm audit, the OpenSSF Scorecard, the OpenSSF Best
+// Practices badge, GitHub and npm. A service that does not answer leaves its metric
+// unmeasured, which warns. GitHub is asked through gh, which needs GH_TOKEN in a workflow.
+//
+// Two numbers of the file are not measured here. lintFindings: `npm run lint` fails on any
+// finding, so it stays 0. testTimeMinutes: the Test time job of CI measures the run it is in.
+
+import { execFile } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { z } from 'zod';
+import {
+  compare,
+  describeFinding,
+  LEVELS,
+  levelOf,
+  type Measured,
+  minutesBetween,
+  raised,
+  testsPerStatement,
+  testsUnder,
+  type Values,
+} from './metrics-rules.mts';
+import { parseWith, type Unchecked } from './parse.mts';
+
+const BARS_FILE = '.github/metrics.json';
+const COVERAGE_FILE = 'coverage/coverage-summary.json';
+const TESTS_FILE = 'coverage/tests.json';
+// The tests of src: coverage measures src only, so only these count against its statements.
+const UNIT_TESTS = 'test/unit';
+const SERVICE_TIMEOUT_MS = 20_000;
+const MAX_OUTPUT = 50_000_000;
+
+const percent = z.number().min(0).max(100);
+const count = z.number().int().min(0).max(1_000_000);
+
+const barsSchema = z.strictObject({
+  statementCoverage: percent,
+  branchCoverage: percent,
+  functionCoverage: percent,
+  lineCoverage: percent,
+  testsPerStatement: z.number().min(0).max(1000),
+  lintFindings: z.literal(0),
+  vulnerabilities: count,
+  scorecard: z.number().min(0).max(10),
+  bestPracticesLevel: z.enum(LEVELS),
+  // The number of the project on bestpractices.dev, or null before it has one.
+  bestPracticesProject: z.number().int().min(1).nullable(),
+  mergeToPublishedMinutes: z.number().min(0).max(100_000),
+  testTimeMinutes: z.number().int().min(1).max(600),
+});
+
+type Bars = z.output<typeof barsSchema>;
+
+const coverageSchema = z.object({
+  total: z.object({
+    statements: z.object({ pct: percent, total: count }),
+    branches: z.object({ pct: percent }),
+    functions: z.object({ pct: percent }),
+    lines: z.object({ pct: percent }),
+  }),
+});
+
+const testsSchema = z.object({
+  testResults: z
+    .array(
+      z.object({
+        name: z.string().max(4096),
+        assertionResults: z
+          .array(z.object({ status: z.string().max(100) }))
+          .max(100_000),
+      }),
+    )
+    .max(10_000),
+});
+
+const packageSchema = z.object({
+  name: z.string().max(214),
+  version: z.string().max(100),
+  repository: z.object({
+    url: z
+      .string()
+      .regex(/^git\+https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/u),
+  }),
+});
+
+// The JSON file as the schema types it. Throws, with `advice` after the problems, when it
+// does not fit.
+function readWith<Schema extends z.ZodType>(
+  schema: Schema,
+  file: string,
+  advice = '',
+): z.output<Schema> {
+  return parseWith(
+    schema,
+    JSON.parse(readFileSync(file, 'utf8')),
+    `${file} is not valid${advice}`,
+  );
+}
+
+// Asks a service. undefined, and a warning, when it does not answer as expected.
+async function ask<T>(what: string, question: () => Promise<T>) {
+  try {
+    return await question();
+  } catch (caught) {
+    const reason =
+      caught instanceof Error ? caught.message : 'it failed with no error';
+    console.log(
+      `::warning::${what} not measured: ${reason.split('\n')[0] ?? reason}`,
+    );
+    return undefined;
+  }
+}
+
+async function getJson(url: string): Promise<Unchecked> {
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(SERVICE_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(`${url} answered ${String(response.status)}`);
+  }
+  return await response.json();
+}
+
+// The output of a command, also when it exits with a code other than 0, as npm audit does
+// when it finds a vulnerability. A command that prints nothing has failed.
+async function output(command: string, args: readonly string[]) {
+  return await new Promise<string>((done, fail) => {
+    execFile(command, args, { maxBuffer: MAX_OUTPUT }, (error, stdout) => {
+      if (stdout === '') {
+        fail(error ?? new Error(`${command} printed nothing`));
+        return;
+      }
+      done(stdout);
+    });
+  });
+}
+
+async function vulnerabilities(): Promise<number> {
+  const schema = z.object({
+    metadata: z.object({ vulnerabilities: z.object({ total: count }) }),
+  });
+  const audit = parseWith(
+    schema,
+    JSON.parse(await output('npm', ['audit', '--json'])),
+    'npm audit answered in a form this script does not know',
+  );
+  return audit.metadata.vulnerabilities.total;
+}
+
+async function scorecard(repo: string): Promise<number> {
+  const schema = z.object({ score: z.number().min(0).max(10) });
+  const answer = await getJson(
+    `https://api.securityscorecards.dev/projects/github.com/${repo}`,
+  );
+  return parseWith(schema, answer, 'Scorecard answered in an unknown form')
+    .score;
+}
+
+async function bestPracticesLevel(project: number | null): Promise<number> {
+  if (project === null) {
+    return LEVELS.indexOf('none');
+  }
+  const answer = parseWith(
+    z.record(z.string().max(200), z.json()),
+    await getJson(
+      `https://www.bestpractices.dev/projects/${String(project)}.json`,
+    ),
+    'bestpractices.dev answered in an unknown form',
+  );
+  const level = parseWith(
+    z.enum(LEVELS),
+    answer['badge_level'],
+    'bestpractices.dev gave an unknown badge level',
+  );
+  return LEVELS.indexOf(level);
+}
+
+// From the merge that made the current version to its publication on npm.
+async function mergeToPublished(
+  repo: string,
+  name: string,
+  version: string,
+): Promise<number> {
+  const merged = z.iso
+    .datetime()
+    .parse(
+      (
+        await output('gh', [
+          'api',
+          `repos/${repo}/commits/v${version}`,
+          '--jq',
+          '.commit.committer.date',
+        ])
+      ).trim(),
+    );
+  const times = z
+    .record(z.string(), z.string())
+    .parse(JSON.parse(await output('npm', ['view', name, 'time', '--json'])));
+  const published = z.iso.datetime().parse(times[version]);
+  return minutesBetween(merged, published);
+}
+
+// The metrics that npm test wrote into coverage/.
+function measureTests(): Measured {
+  const coverage = readWith(
+    coverageSchema,
+    COVERAGE_FILE,
+    '. Run `npm test` first',
+  ).total;
+  const tests = testsUnder(
+    readWith(testsSchema, TESTS_FILE, '. Run `npm test` first').testResults,
+    resolve(UNIT_TESTS),
+  );
+  return {
+    statementCoverage: coverage.statements.pct,
+    branchCoverage: coverage.branches.pct,
+    functionCoverage: coverage.functions.pct,
+    lineCoverage: coverage.lines.pct,
+    testsPerStatement: testsPerStatement(tests, coverage.statements.total),
+  };
+}
+
+// The metrics that services give. One that does not answer is left out.
+async function measureServices(bars: Bars): Promise<Measured> {
+  const project = readWith(packageSchema, 'package.json');
+  const repo = project.repository.url.slice(
+    'git+https://github.com/'.length,
+    -'.git'.length,
+  );
+  const [audit, score, level, minutes] = await Promise.all([
+    ask('vulnerabilities', vulnerabilities),
+    ask('scorecard', async () => await scorecard(repo)),
+    ask(
+      'bestPracticesLevel',
+      async () => await bestPracticesLevel(bars.bestPracticesProject),
+    ),
+    ask(
+      'mergeToPublishedMinutes',
+      async () => await mergeToPublished(repo, project.name, project.version),
+    ),
+  ]);
+  return {
+    vulnerabilities: audit,
+    scorecard: score,
+    bestPracticesLevel: level,
+    mergeToPublishedMinutes: minutes,
+  };
+}
+
+// The bars as numbers: the level of the badge by its place in LEVELS.
+const values = (bars: Bars): Values => ({
+  ...bars,
+  bestPracticesLevel: LEVELS.indexOf(bars.bestPracticesLevel),
+});
+
+async function main(): Promise<void> {
+  const bars = readWith(barsSchema, BARS_FILE);
+  const measured = { ...measureTests(), ...(await measureServices(bars)) };
+  const findings = compare(values(bars), measured);
+  for (const finding of findings) {
+    console.log(`::${levelOf(finding)}::${describeFinding(finding)}`);
+  }
+  if (process.argv.includes('--write')) {
+    const next = raised(values(bars), measured);
+    const written: Bars = {
+      ...bars,
+      ...next,
+      bestPracticesLevel: LEVELS[next.bestPracticesLevel] ?? 'none',
+    };
+    writeFileSync(BARS_FILE, `${JSON.stringify(written, null, 2)}\n`);
+  }
+  if (findings.some(finding => finding.fails)) {
+    console.error(`A metric got worse. The bars are in ${BARS_FILE}.`);
+    process.exitCode = 1;
+  }
+}
+
+try {
+  await main();
+} catch (caught) {
+  if (!(caught instanceof Error)) {
+    throw caught;
+  }
+  console.error(caught.message);
+  process.exitCode = 1;
+}

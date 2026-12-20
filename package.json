@@ -32,6 +32,7 @@
   "scripts": {
     "build": "node bin/build.mts",
     "format": "prettier --write .",
+    "metrics": "node .github/scripts/metrics.mts",
     "lint": "npm run build && oxlint && node lint/suppressions.mts",
     "typecheck": "tsc -p tsconfig.json",
     "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json && node lint/must-not-compile.mts",

@@ -9,9 +9,12 @@ export default defineConfig({
     // Some tests start real node and git processes, whose wall time depends on how busy the
     // machine is. The clock only ends a test that hangs; it never judges speed.
     testTimeout: 60_000,
+    // The json report holds the count of the tests, which npm run metrics reads.
+    reporters: ['default', 'json'],
+    outputFile: { json: 'coverage/tests.json' },
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'lcov'],
+      reporter: ['text', 'lcov', 'json-summary'],
       include: ['src/**'],
       // Every line and branch of src is run by a test. Keep it so.
       thresholds: {

@@ -1,5 +1,5 @@
 // The test time ratchet. CI measures how long its own run took, from the first job created to
-// the last job completed, and compares that with the limit in .github/test-time.json. The
+// the last job completed, and compares that with testTimeMinutes in .github/metrics.json. The
 // limit only comes down: when the tests take a whole minute less than it, the report says
 // how far. Over the limit is a warning and never a failure: how long a run waits for runners
 // depends on GitHub and on the other runs of the account, not on the code, and a clock may
@@ -8,7 +8,7 @@
 const SECONDS_PER_MINUTE = 60;
 
 /** The file that holds the limit, named in every report. */
-export const LIMIT_FILE = '.github/test-time.json';
+export const LIMIT_FILE = '.github/metrics.json';
 
 /** A job of the run that has completed, with GitHub's times of it. */
 export interface TimedJob {

@@ -52,21 +52,21 @@ describe('ratchetReport', () => {
   it('warns when the tests took longer than the limit', () => {
     assert.deepEqual(ratchetReport(time(11 * 60 + 30), 10), {
       level: 'warning',
-      text: 'The tests took 11.5 minutes, over the limit of 10 minutes in .github/test-time.json.',
+      text: 'The tests took 11.5 minutes, over the limit of 10 minutes in .github/metrics.json.',
     });
   });
 
   it('says how far the limit can come down when the tests took a whole minute less', () => {
     assert.deepEqual(ratchetReport(time(7 * 60 + 40), 10), {
       level: 'notice',
-      text: 'The tests took 7.7 minutes. The limit in .github/test-time.json can come down from 10 to 8 minutes.',
+      text: 'The tests took 7.7 minutes. The limit in .github/metrics.json can come down from 10 to 8 minutes.',
     });
   });
 
   it('only reports the time when it is within a minute of the limit', () => {
     assert.deepEqual(ratchetReport(time(9 * 60 + 10), 10), {
       level: 'notice',
-      text: 'The tests took 9.2 minutes, within the limit of 10 minutes in .github/test-time.json.',
+      text: 'The tests took 9.2 minutes, within the limit of 10 minutes in .github/metrics.json.',
     });
   });
 });

@@ -29,7 +29,7 @@ const jobsSchema = z
   .max(MAX_JOBS);
 
 const limitSchema = z.object({
-  limitMinutes: z.number().int().min(1).max(MAX_LIMIT_MINUTES),
+  testTimeMinutes: z.number().int().min(1).max(MAX_LIMIT_MINUTES),
 });
 
 const minutes = (seconds: number): string => (seconds / 60).toFixed(1);
@@ -49,7 +49,7 @@ try {
     JSON.parse(input.JOBS),
     'JOBS is not a list of jobs',
   );
-  const { limitMinutes } = parseWith(
+  const { testTimeMinutes: limitMinutes } = parseWith(
     limitSchema,
     JSON.parse(readFileSync(LIMIT_FILE, 'utf8')),
     `${LIMIT_FILE} is not valid`,

@@ -1,3 +1,7 @@
+## 3.0.23 - 2026-12-20
+
+- Internal: the health metrics of the project are tracked in one file, and CI fails when one gets worse.
+
 ## 3.0.22 - 2026-12-20
 
 - Internal: Bump oxlint from 1.95.0 to 1.98.0

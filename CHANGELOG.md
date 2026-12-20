@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.20 - 2026-12-20
+
+- Internal: Bump prettier from 3.10.2 to 3.10.3
+
 ## 3.0.19 - 2026-12-20
 
 - Internal: Bump github/codeql-action/upload-sarif from 4.39.3 to 4.39.7

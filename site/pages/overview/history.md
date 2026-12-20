@@ -1,3 +1,7 @@
+## 3.0.13 - 2026-12-20
+
+- Internal: the label `release` starts the release queue again.
+
 ## 3.0.12 - 2026-12-20
 
 - Internal: the release queue no longer stops when GitHub shows its version commit late.

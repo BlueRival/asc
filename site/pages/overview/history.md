@@ -1,3 +1,7 @@
+## 3.0.18 - 2026-12-20
+
+- Internal: procedures for agents and maintainers in `.agents/`.
+
 ## 3.0.17 - 2026-12-20
 
 - Tests and real runs run on Linux x64 only: ASC uses no part of Node.js whose behavior depends on the system or the processor.

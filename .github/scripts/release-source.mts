@@ -10,28 +10,33 @@ import { releaseSource } from './release-source-rules.mts';
 
 const MAX_TEXT = 200;
 const MAX_INPUT = 1_000_000;
-const MAX_LIST = 1000;
+const MAX_PULLS = 1000;
+const MAX_PULL_NUMBER = 1_000_000_000;
 
-const environmentSchema = z.object({
-  TAG: z.string().max(MAX_TEXT),
-  COMMIT: z.string().max(MAX_TEXT),
-  CANDIDATES: z.string().max(MAX_INPUT),
+const commitSchema = z.string().regex(/^[0-9a-f]{40}$/u);
+const branchSchema = z.string().regex(/^main(?:_v[1-9]\d{0,5})?$/u);
+
+const environmentSchema = z.strictObject({
+  TAG: z.string().min(1).max(MAX_TEXT).regex(/\S/u),
+  COMMIT: commitSchema,
+  CANDIDATES: z.string().min(1).max(MAX_INPUT),
 });
 
 const candidatesSchema = z
   .array(
-    z.object({
-      base: z.string().max(MAX_TEXT),
-      status: z.string().max(MAX_TEXT),
+    z.strictObject({
+      base: branchSchema,
+      status: z.enum(['ahead', 'behind', 'diverged', 'identical']),
       pulls: z
         .array(
-          z.object({
-            number: z.int(),
-            mergeCommit: z.string().max(MAX_TEXT).nullable(),
-            base: z.string().max(MAX_TEXT),
+          z.strictObject({
+            number: z.int().min(1).max(MAX_PULL_NUMBER),
+            // Left out by the workflow while the pull request is open.
+            mergeCommit: commitSchema.exactOptional(),
+            base: z.string().min(1).max(MAX_TEXT),
           }),
         )
-        .max(MAX_LIST),
+        .max(MAX_PULLS),
     }),
   )
   .max(2);

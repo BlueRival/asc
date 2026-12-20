@@ -59,7 +59,7 @@ jobs:
           for base in main "main_v$major"; do
             gh api "repos/$REPO/branches/$base" > /dev/null 2>&1 || continue
             pulls="$(gh api "repos/$REPO/commits/$commit/pulls" \
-              --jq '[.[] | {number, mergeCommit: .merge_commit_sha, base: .base.ref}]')"
+              --jq '[.[] | {number, base: .base.ref} + if .merge_commit_sha then {mergeCommit: .merge_commit_sha} else {} end]')"
             status="$(gh api "repos/$REPO/compare/$base...$commit" --jq .status)"
             candidates="$(printf '%s' "$candidates" | jq -c --arg base "$base" --arg status "$status" \
               --argjson pulls "$pulls" '. + [{base: $base, status: $status, pulls: $pulls}]')"

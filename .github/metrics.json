@@ -10,5 +10,6 @@
   "bestPracticesLevel": "none",
   "bestPracticesProject": null,
   "mergeToPublishedMinutes": 2.8,
-  "testTimeMinutes": 15
+  "testTimeMinutes": 15,
+  "packageBytes": 54121
 }

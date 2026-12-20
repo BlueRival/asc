@@ -323,7 +323,9 @@ Things to do:
   known vulnerabilities, the OpenSSF Scorecard score, the level of the OpenSSF Best Practices badge, and the minutes
   from the merge of the last release to its publication on npm. CI fails when a metric got worse, except the minutes
   to publication and a metric whose service did not answer, which only warn. When a metric does better,
-  `npm run metrics -- --write` moves its bar; commit the file with your change. `testTimeMinutes` is the limit of the
+  `npm run metrics -- --write` moves its bar; commit the file with your change. `packageBytes`, the unpacked size of
+  the package as `npm pack` measures it, is recorded only for now: a change never fails or warns, and `--write`
+  records the new size. `testTimeMinutes` is the limit of the
   test time, which CI measures itself: see "Releases".
 - `npm run test:real` builds the package and runs it for real on your machine, with `require` and with `import`: get,
   set and clear through a layer and a source, `validate`, the expiry of memory, and a process that exits by itself

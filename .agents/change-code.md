@@ -7,7 +7,7 @@
 3. Write the test first, in the file of `test/unit` that covers the part, and see it fail. The tests run ASC on the
    mocks in `test/unit/mocks.ts`, so no test waits for time to pass. Add a property to `test/unit/properties.test.ts`
    when the change takes arbitrary keys or values.
-4. Change the code in `src`. The rules in README "Contribute" hold: no `any`, no `unknown`, no type assertion, no `!`
+4. Change the code in `src`. The rules in `CONTRIBUTING.md`, "The code", hold: no `any`, no `unknown`, no type assertion, no `!`
    after a value, no function that calls itself, and `async` and `await` for async code.
 5. A change to a public type: add a use to `test/consumer/use.cts` and `test/consumer/use.mts`, and a wrong use that
    must not compile to `test/consumer/misuse/misuse.mts`, marked `// does not compile:`.

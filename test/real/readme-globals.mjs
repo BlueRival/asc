@@ -37,4 +37,6 @@ Object.assign(globalThis, {
     del: async key => Number(stored.delete(key)),
   },
   users: new ASC({ get: findUser }),
+  // A layer of the application, as the sample of new ASC() builds one.
+  redisLayer: { get: async () => await Promise.resolve() },
 });

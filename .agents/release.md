@@ -1,6 +1,6 @@
 # Release
 
-README "Releases" describes the whole process. The points below are what an agent or a maintainer does by hand.
+`CONTRIBUTING.md`, "Releases", describes the whole process. The points below are what an agent or a maintainer does by hand.
 
 - Only an organization admin admits a pull request to the release queue: an approving review of its current head
   commit, the label `release` on a pull request the admin opened, or

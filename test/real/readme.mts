@@ -9,6 +9,10 @@
 // any other language is a fault, so no new sample is left out unseen. Each sample runs in a
 // folder of its own, where only the package under test, zod and the mocks can be loaded. It
 // must exit by itself with code 0 and print nothing.
+//
+// The blocks under a `## Version <N>` heading are not run: each shows the code of the previous
+// major version next to the code of this one, and the code of the previous version is not
+// meant to run on this one.
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +23,9 @@ const GLOBALS = fileURLToPath(new URL('readme-globals.mjs', import.meta.url));
 
 // A code block: its language, and its code.
 const BLOCK = /^```(?<language>[a-z]*)[^\n]*\n(?<code>.*?)^```[ \t]*$/gmsu;
+
+// The heading of a section that compares two major versions.
+const VERSION_HEADING = /^## Version \d+$/u;
 
 // The file each language runs as. A language that maps to '' is not run.
 const FILES: Readonly<Record<string, string>> = {
@@ -33,10 +40,19 @@ interface Sample {
   readonly code: string;
 }
 
-// Every code block of README.md, in order.
+// Whether the text before a block puts it in a section that compares two major versions.
+function inVersionSection(before: string): boolean {
+  const heading = before.split('\n').findLast(line => line.startsWith('## '));
+  return heading !== undefined && VERSION_HEADING.test(heading);
+}
+
+// Every code block of README.md that runs, in order.
 function samples(): readonly Sample[] {
   const text = readFileSync(README, 'utf8');
-  return [...text.matchAll(BLOCK)].map(block => {
+  const blocks = [...text.matchAll(BLOCK)].filter(
+    block => !inVersionSection(text.slice(0, block.index)),
+  );
+  return blocks.map(block => {
     const language = block.groups?.['language'] ?? '';
     const line = text.slice(0, block.index).split('\n').length;
     return {

@@ -67,6 +67,17 @@ jobs:
       - if: matrix.latest_lts
         run: npm run typecheck
       - run: npm test
+      # Sends the coverage that npm test wrote (coverage/lcov.info) to Codecov, for the badge
+      # and the coverage report on each pull request. Dependabot's runs get no secrets, so
+      # only their upload may fail without failing the job.
+      - name: Upload coverage to Codecov
+        if: matrix.latest_lts
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: ${{ github.actor != 'dependabot[bot]' }}
       # The health metrics against their bars in .github/metrics.json: a metric that got worse
       # fails. It reads the coverage and the count of tests that npm test wrote.
       - name: Metrics

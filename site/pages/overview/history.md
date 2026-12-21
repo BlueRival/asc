@@ -1,3 +1,7 @@
+## 3.0.31 - 2026-12-21
+
+- Internal: coverage is published on Codecov, with a badge in the README.
+
 ## 3.0.30 - 2026-12-21
 
 - Internal: the package size has a ceiling of 125% of comparable packages instead of being recorded only.

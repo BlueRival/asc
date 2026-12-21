@@ -54,6 +54,7 @@ jobs:
       contents: read
       statuses: write # the check "Version"
       checks: read # waiting for the required checks
+      actions: write # runs again the required checks that failed before this turn
       pull-requests: write # reading the pull request while it waits, and taking the label off
     # One pull request at a time, in the order they came. A waiting run is never dropped.
     concurrency:
@@ -229,6 +230,8 @@ jobs:
           OLD: ${{ steps.pr.outputs.old }}
           FORK: ${{ steps.pr.outputs.fork }}
         run: |
+          # Checks that started before this moment are results of an earlier turn.
+          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           bot_id="$(gh api "/users/$BOT_NAME" --jq .id)"
           export BOT_EMAIL="$bot_id+$BOT_NAME@users.noreply.github.com"
           export BASE_REF="origin/$BASE_BRANCH"
@@ -279,7 +282,10 @@ jobs:
             fi
             echo "number=$PULL_REQUEST" >> "$GITHUB_OUTPUT"
           fi
-          echo "tip=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          {
+            echo "tip=$(git rev-parse HEAD)"
+            echo "since=$since"
+          } >> "$GITHUB_OUTPUT"
       - name: Mark the commit to merge
         if: steps.version.outputs.tip
         env:
@@ -290,8 +296,10 @@ jobs:
             -f description="Next in the release queue: merged when the required checks pass."
       # The queue holds until this pull request is merged, so the next one counts its version
       # from this release. The wait may take longer than the bot's token lasts, so it reads
-      # with the token of the workflow, which lasts as long as the job. A failed required check
-      # ends the turn; a cancelled one waits, because rerun.yml may run it again.
+      # with the token of the workflow, which lasts as long as the job. A required check that
+      # failed in this turn ends it; a cancelled one waits, because rerun.yml may run it again.
+      # A failure from an earlier turn, which GitHub still shows when this turn pushed no new
+      # commit, is run again once (merge-rules.mts).
       - name: Wait for the required checks
         id: wait
         if: steps.version.outputs.tip
@@ -301,8 +309,10 @@ jobs:
           TIP: ${{ steps.version.outputs.tip }}
           OLD: ${{ steps.pr.outputs.old }}
           BASE_BRANCH: ${{ steps.pr.outputs.base }}
+          SINCE: ${{ steps.version.outputs.since }}
           TOOLS: ${{ github.workspace }}/tools/.github/scripts
         run: |
+          rerun=false
           # GitHub may report the head the queue pushed over (OLD) for a while after the
           # push. That is not a move: wait until it shows TIP, up to 30 reads.
           stale=0
@@ -342,9 +352,9 @@ jobs:
               --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]')"
             # gh exits with 8 while a check is pending, and fails before the first check
             # reports: both wait.
-            checks="$(gh pr checks "$PULL_REQUEST" --repo "$REPO" --json name,bucket 2>/dev/null)" || true
+            checks="$(gh pr checks "$PULL_REQUEST" --repo "$REPO" --json name,bucket,startedAt,link 2>/dev/null)" || true
             [ -n "$checks" ] || checks='[]'
-            readiness="$(REQUIRED="$required" CHECKS="$checks" node "$TOOLS/merge-readiness.mts")"
+            readiness="$(REQUIRED="$required" CHECKS="$checks" SINCE="$SINCE" RERUN="$rerun" node "$TOOLS/merge-readiness.mts")"
             case "$readiness" in
               ready)
                 echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -353,6 +363,13 @@ jobs:
               "failed: "*)
                 echo "::error::Not merged: required checks failed: ${readiness#failed: }"
                 exit 1
+                ;;
+              "rerun: "*)
+                for run in ${readiness#rerun: }; do
+                  echo "Running workflow run $run again: its required checks failed before this turn."
+                  gh run rerun "$run" --failed --repo "$REPO"
+                done
+                rerun=true
                 ;;
             esac
             sleep 20

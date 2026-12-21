@@ -5,6 +5,7 @@
 [![codecov](https://codecov.io/gh/BlueRival/asc/graph/badge.svg)](https://codecov.io/gh/BlueRival/asc)
 [![Quality Gate Status](https://sonarqube.us/api/project_badges/measure?project=BlueRival_asc&metric=alert_status)](https://sonarqube.us/summary/new_code?id=BlueRival_asc)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/BlueRival/asc/badge)](https://scorecard.dev/viewer/?uri=github.com/BlueRival/asc)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18491/badge)](https://www.bestpractices.dev/projects/18491)
 [![npm](https://img.shields.io/npm/v/asc)](https://www.npmjs.com/package/asc)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 

@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.34 - 2026-12-21
+
+- The README follows the layout of the npm page of the other BlueRival packages, and the guide for contributors holds the build, test and release steps. Closes #74
+
 ## 3.0.33 - 2026-12-21
 
 - The README shows the OpenSSF Best Practices badge. Closes #41

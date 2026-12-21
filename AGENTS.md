@@ -2,8 +2,9 @@
 
 ASC is an open-source npm package. Its home page is https://bluerival.com/oss/asc.
 
-- The README says how to work on ASC: "Contribute" for the toolchain and the checks, "Releases" for how a change
-  reaches npm. Follow both.
+- `CONTRIBUTING.md` says how to work on ASC: "Build and test" for the toolchain and the checks, "Releases" for how
+  a change reaches npm. Follow both.
+- The README follows the layout of C16 in the BlueRival OSS standard, modeled on the README of doublescore.
 - Before a commit, run `npm run lint`, `npm run typecheck` and `npm test`. The pre-commit hook runs Prettier, the lint
   and the type check.
 - A pull request description has one `change_scope:` line: `revision`, `minor` or `major`, and a `## Change log`

@@ -1,3 +1,7 @@
+## 3.0.32 - 2026-12-21
+
+- The README shows the SonarQube Cloud quality gate badge.
+
 ## 3.0.31 - 2026-12-21
 
 - Internal: coverage is published on Codecov, with a badge in the README.

@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.30 - 2026-12-21
+
+- Internal: the package size has a ceiling of 125% of comparable packages instead of being recorded only.
+
 ## 3.0.29 - 2026-12-21
 
 - Internal: the code samples of the README are run in every real run.

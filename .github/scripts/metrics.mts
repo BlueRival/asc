@@ -25,7 +25,9 @@ import {
   levelOf,
   type Measured,
   minutesBetween,
+  packageSize,
   raised,
+  sizeCeiling,
   testsPerStatement,
   testsUnder,
   type Values,
@@ -42,6 +44,8 @@ const SERVICE_TIMEOUT_MS = 20_000;
 const MAX_OUTPUT = 50_000_000;
 // npm's own limit for a package is far below this; it only bounds the number.
 const MAX_PACKAGE_BYTES = 10_000_000_000;
+const MIN_COMPARABLES = 2;
+const MAX_COMPARABLES = 5;
 
 const percent = z.number().min(0).max(100);
 const count = z.number().int().min(0).max(1_000_000);
@@ -60,7 +64,24 @@ const barsSchema = z.strictObject({
   bestPracticesProject: z.number().int().min(1).nullable(),
   mergeToPublishedMinutes: z.number().min(0).max(100_000),
   testTimeMinutes: z.number().int().min(1).max(600),
-  packageBytes: z.number().int().min(1).max(MAX_PACKAGE_BYTES),
+  // The size of the package, its ceiling, and the packages the ceiling comes from (L7 of the
+  // open-source standard).
+  size: z.strictObject({
+    bytes: z.number().int().min(1).max(MAX_PACKAGE_BYTES),
+    ceiling: z.number().int().min(1).max(MAX_PACKAGE_BYTES),
+    comparables: z
+      .array(
+        z.strictObject({
+          name: z.string().min(1).max(214),
+          version: z.string().min(1).max(100),
+          bytes: z.number().int().min(1).max(MAX_PACKAGE_BYTES),
+          why: z.string().min(1).max(400),
+        }),
+      )
+      .min(MIN_COMPARABLES)
+      .max(MAX_COMPARABLES)
+      .readonly(),
+  }),
 });
 
 type Bars = z.output<typeof barsSchema>;
@@ -262,12 +283,11 @@ function measureTests(): Measured {
 
 // The metrics of the code that commands measure. One that fails is left out.
 async function measureCode(): Promise<Measured> {
-  const [findings, audit, size] = await Promise.all([
+  const [findings, audit] = await Promise.all([
     ask('lintFindings', lintFindings),
     ask('vulnerabilities', vulnerabilities),
-    ask('packageBytes', packageBytes),
   ]);
-  return { lintFindings: findings, vulnerabilities: audit, packageBytes: size };
+  return { lintFindings: findings, vulnerabilities: audit };
 }
 
 // The metrics that services give. One that does not answer is left out.
@@ -301,28 +321,45 @@ const values = (bars: Bars): Values => ({
   bestPracticesLevel: LEVELS.indexOf(bars.bestPracticesLevel),
 });
 
+// The file after --write: each bar that did better moved, and the size and its ceiling
+// recorded.
+function written(bars: Bars, measured: Measured, bytes: number): Bars {
+  const next = raised(values(bars), measured);
+  return {
+    ...bars,
+    ...next,
+    bestPracticesLevel: LEVELS[next.bestPracticesLevel] ?? 'none',
+    size: {
+      ...bars.size,
+      bytes,
+      ceiling: sizeCeiling(bars.size.comparables),
+    },
+  };
+}
+
 async function main(): Promise<void> {
   const bars = readWith(barsSchema, BARS_FILE);
-  const [code, services] = await Promise.all([
+  // The size is not a service: when npm pack fails, the check fails.
+  const [code, services, bytes] = await Promise.all([
     measureCode(),
     measureServices(bars),
+    packageBytes(),
   ]);
   const measured = { ...measureTests(), ...code, ...services };
   const findings = compare(values(bars), measured);
   for (const finding of findings) {
     console.log(`::${levelOf(finding)}::${describeFinding(finding)}`);
   }
+  const size = packageSize(bars.size, bytes);
+  console.log(`::${size.fails ? 'error' : 'notice'}::${size.text}`);
   if (process.argv.includes('--write')) {
-    const next = raised(values(bars), measured);
-    const written: Bars = {
-      ...bars,
-      ...next,
-      bestPracticesLevel: LEVELS[next.bestPracticesLevel] ?? 'none',
-    };
-    writeFileSync(BARS_FILE, `${JSON.stringify(written, null, 2)}\n`);
+    const file = written(bars, measured, bytes);
+    writeFileSync(BARS_FILE, `${JSON.stringify(file, null, 2)}\n`);
   }
   if (findings.some(finding => finding.fails)) {
     console.error(`A metric got worse. The bars are in ${BARS_FILE}.`);
+  }
+  if (size.fails || findings.some(finding => finding.fails)) {
     process.exitCode = 1;
   }
 }

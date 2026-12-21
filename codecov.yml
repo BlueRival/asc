@@ -1,0 +1,12 @@
+# Coverage stays at 100%: Vitest fails npm test below it, and Codecov reports the same bar on
+# each pull request.
+coverage:
+  status:
+    project:
+      default:
+        target: 100%
+    patch:
+      default:
+        target: 100%
+comment:
+  layout: 'condensed_header, diff, files'

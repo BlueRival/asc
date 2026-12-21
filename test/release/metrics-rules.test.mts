@@ -5,7 +5,9 @@ import {
   describeFinding,
   levelOf,
   minutesBetween,
+  packageSize,
   raised,
+  sizeCeiling,
   testsPerStatement,
   testsUnder,
   type Values,
@@ -22,7 +24,6 @@ const bars: Values = {
   scorecard: 8.7,
   bestPracticesLevel: 0,
   mergeToPublishedMinutes: 3,
-  packageBytes: 54_121,
 };
 
 const finding = (measured: Parameters<typeof compare>[1], name: string) =>
@@ -65,14 +66,6 @@ describe('compare', () => {
     assert.equal(finding({ scorecard: 8.7 }, 'scorecard')?.verdict, 'same');
   });
 
-  it('never fails a metric that is recorded only, either way', () => {
-    assert.equal(
-      finding({ packageBytes: 90_000 }, 'packageBytes')?.fails,
-      false,
-    );
-    assert.equal(finding({ packageBytes: 1000 }, 'packageBytes')?.fails, false);
-  });
-
   it('marks a metric it could not measure, and does not fail it', () => {
     assert.deepEqual(finding({}, 'scorecard'), {
       name: 'scorecard',
@@ -95,17 +88,6 @@ describe('raised', () => {
       { ...bars, scorecard: 9.1, testsPerStatement: 2 },
     );
   });
-
-  it('moves the value of a metric that is recorded only, either way', () => {
-    assert.deepEqual(raised(bars, { packageBytes: 90_000 }), {
-      ...bars,
-      packageBytes: 90_000,
-    });
-    assert.deepEqual(raised(bars, { packageBytes: 1000 }), {
-      ...bars,
-      packageBytes: 1000,
-    });
-  });
 });
 
 const level = (measured: Parameters<typeof compare>[1], name: string) =>
@@ -121,8 +103,6 @@ describe('levelOf', () => {
     assert.equal(level({}, 'scorecard'), 'warning');
     assert.equal(level({ scorecard: 8.7 }, 'scorecard'), 'notice');
     assert.equal(level({ scorecard: 9 }, 'scorecard'), 'notice');
-    assert.equal(level({ packageBytes: 90_000 }, 'packageBytes'), 'notice');
-    assert.equal(level({}, 'packageBytes'), 'warning');
   });
 });
 
@@ -132,14 +112,6 @@ describe('describeFinding', () => {
     assert.equal(
       describeFinding(better ?? assert.fail()),
       'statementCoverage: 100.5, better than the bar of 100. Run `npm run metrics -- --write` to move the bar.',
-    );
-  });
-
-  it('says that a metric that is recorded only changed, and how to record it', () => {
-    const recorded = finding({ packageBytes: 90_000 }, 'packageBytes');
-    assert.equal(
-      describeFinding(recorded ?? assert.fail()),
-      'packageBytes: 90000, recorded only: the file holds 54121. Run `npm run metrics -- --write` to record it.',
     );
   });
 
@@ -191,5 +163,64 @@ describe('testsUnder', () => {
       ),
       3,
     );
+  });
+});
+
+const comparable = (bytes: number) => ({
+  name: `p${String(bytes)}`,
+  version: '1.0.0',
+  bytes,
+  why: 'does the same job',
+});
+
+const COMPARABLES = [comparable(1000), comparable(3000), comparable(2000)];
+
+describe('sizeCeiling', () => {
+  it('is 125 percent of the median of an odd count, in whole bytes', () => {
+    assert.equal(sizeCeiling(COMPARABLES), 2500);
+  });
+
+  it('takes the mean of the two middle sizes of an even count, rounded down', () => {
+    assert.equal(
+      sizeCeiling([
+        comparable(1000),
+        comparable(2001),
+        comparable(4000),
+        comparable(9000),
+      ]),
+      3750,
+    );
+  });
+});
+
+describe('packageSize', () => {
+  const size = { bytes: 2400, ceiling: 2500, comparables: COMPARABLES };
+
+  it('fails a package above the ceiling, with both sizes', () => {
+    assert.deepEqual(packageSize(size, 2501), {
+      fails: true,
+      text: 'The package is 2501 bytes, above its ceiling of 2500: 125 percent of the median of 3 comparable packages. Make the package smaller.',
+    });
+  });
+
+  it('passes growth below the ceiling, and says how to record it', () => {
+    assert.deepEqual(packageSize(size, 2450), {
+      fails: false,
+      text: 'The package is 2450 bytes, under its ceiling of 2500; the file records 2400. Run `npm run metrics -- --write` to record it.',
+    });
+  });
+
+  it('passes a package at the ceiling, of the recorded size', () => {
+    assert.deepEqual(packageSize({ ...size, bytes: 2500 }, 2500), {
+      fails: false,
+      text: 'The package is 2500 bytes, under its ceiling of 2500, as the file records.',
+    });
+  });
+
+  it('fails a recorded ceiling that its comparable packages do not give', () => {
+    assert.deepEqual(packageSize({ ...size, ceiling: 9000 }, 2400), {
+      fails: true,
+      text: 'The file records a size ceiling of 9000 bytes; its comparable packages give 2500. Run `npm run metrics -- --write` to record it.',
+    });
   });
 });

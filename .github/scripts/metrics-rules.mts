@@ -7,8 +7,8 @@
 // code, so those only warn. A metric that cannot be measured, because a service did not
 // answer, warns too.
 //
-// A metric that is recorded only is not held yet: a change neither fails nor warns, and
-// --write records its new value, whichever way it moved.
+// The size of the package does not ratchet: it may grow up to a ceiling, 125 percent of the
+// median size of comparable packages (sizeCeiling and packageSize below).
 
 /** The metrics that the check measures and compares with their bars. */
 export const NAMES = [
@@ -22,14 +22,13 @@ export const NAMES = [
   'scorecard',
   'bestPracticesLevel',
   'mergeToPublishedMinutes',
-  'packageBytes',
 ] as const;
 
 export type MetricName = (typeof NAMES)[number];
 
 interface Rule {
   readonly better: 'higher' | 'lower';
-  readonly worse: 'fails' | 'warns' | 'recorded';
+  readonly worse: 'fails' | 'warns';
 }
 
 /** For each metric: which way is better, and whether worse fails the check or warns. */
@@ -44,8 +43,6 @@ export const METRICS: Readonly<Record<MetricName, Rule>> = {
   scorecard: { better: 'higher', worse: 'fails' },
   bestPracticesLevel: { better: 'higher', worse: 'fails' },
   mergeToPublishedMinutes: { better: 'lower', worse: 'warns' },
-  // Held from the first release that is feature complete.
-  packageBytes: { better: 'lower', worse: 'recorded' },
 };
 
 /** A number for each metric. */
@@ -104,21 +101,11 @@ export function compare(bars: Values, measured: Measured): readonly Finding[] {
   });
 }
 
-// Whether --write moves the bar of a finding to its value.
-function moves(finding: Finding): boolean {
-  return METRICS[finding.name].worse === 'recorded'
-    ? finding.verdict !== 'same'
-    : finding.verdict === 'better';
-}
-
-/**
- * The bars after each metric that did better moved its bar to its new value, and each metric
- * that is recorded only took its new value.
- */
+/** The bars after each metric that did better moved its bar to its new value. */
 export function raised(bars: Values, measured: Measured): Values {
   const next: Record<MetricName, number> = { ...bars };
   for (const finding of compare(bars, measured)) {
-    if (moves(finding) && finding.value !== undefined) {
+    if (finding.verdict === 'better' && finding.value !== undefined) {
       next[finding.name] = finding.value;
     }
   }
@@ -129,12 +116,6 @@ export function raised(bars: Values, measured: Measured): Values {
 export function levelOf(finding: Finding): 'error' | 'warning' | 'notice' {
   if (finding.fails) {
     return 'error';
-  }
-  if (
-    METRICS[finding.name].worse === 'recorded' &&
-    finding.verdict !== 'unmeasured'
-  ) {
-    return 'notice';
   }
   return finding.verdict === 'worse' || finding.verdict === 'unmeasured'
     ? 'warning'
@@ -148,15 +129,87 @@ export function describeFinding(finding: Finding): string {
     return `${name}: not measured. The bar is ${String(bar)}.`;
   }
   const said = `${name}: ${String(value)}`;
-  if (METRICS[name].worse === 'recorded' && verdict !== 'same') {
-    return `${said}, recorded only: the file holds ${String(bar)}. Run \`npm run metrics -- --write\` to record it.`;
-  }
   if (verdict === 'better') {
     return `${said}, better than the bar of ${String(bar)}. Run \`npm run metrics -- --write\` to move the bar.`;
   }
   return verdict === 'worse'
     ? `${said}, worse than the bar of ${String(bar)}.`
     : `${said}, at the bar.`;
+}
+
+/** A published package that does the same job, measured the same way as this one. */
+export interface Comparable {
+  readonly name: string;
+  readonly version: string;
+  /** Its unpacked size on npm (dist.unpackedSize), in bytes. */
+  readonly bytes: number;
+  /** One line on why it compares. */
+  readonly why: string;
+}
+
+/**
+ * The size of what a user downloads: npm's unpacked size of the package. It may grow freely
+ * up to the ceiling, 125 percent of the median of the comparable packages.
+ */
+export interface Size {
+  /** The unpacked size of this package, as npm pack --dry-run reports it, in bytes. */
+  readonly bytes: number;
+  /** The most bytes the package may have: sizeCeiling of the comparable packages. */
+  readonly ceiling: number;
+  readonly comparables: readonly Comparable[];
+}
+
+const CEILING_PERCENT = 125;
+const PERCENT = 100;
+const RECORD = 'Run `npm run metrics -- --write` to record it.';
+
+/** 125 percent of the median size of the comparable packages, in whole bytes. */
+export function sizeCeiling(comparables: readonly Comparable[]): number {
+  const sizes = comparables
+    .map(comparable => comparable.bytes)
+    .toSorted((a, b) => a - b);
+  const middle = Math.floor(sizes.length / 2);
+  const median =
+    sizes.length % 2 === 1
+      ? (sizes[middle] ?? 0)
+      : ((sizes[middle - 1] ?? 0) + (sizes[middle] ?? 0)) / 2;
+  return Math.floor((median * CEILING_PERCENT) / PERCENT);
+}
+
+/** What the size of the package says against the file. */
+export interface PackageSize {
+  /** True when the package is above its ceiling, or the file's ceiling is wrong. */
+  readonly fails: boolean;
+  readonly text: string;
+}
+
+/**
+ * The unpacked size of the package against the ceiling the file records. Growth below the
+ * ceiling passes. Only a package above it fails, and a ceiling that does not follow from the
+ * comparable packages.
+ */
+export function packageSize(size: Size, measured: number): PackageSize {
+  const ceiling = sizeCeiling(size.comparables);
+  if (size.ceiling !== ceiling) {
+    return {
+      fails: true,
+      text: `The file records a size ceiling of ${String(size.ceiling)} bytes; its comparable packages give ${String(ceiling)}. ${RECORD}`,
+    };
+  }
+  if (measured > ceiling) {
+    return {
+      fails: true,
+      text: `The package is ${String(measured)} bytes, above its ceiling of ${String(ceiling)}: ${String(CEILING_PERCENT)} percent of the median of ${String(size.comparables.length)} comparable packages. Make the package smaller.`,
+    };
+  }
+  const under = `The package is ${String(measured)} bytes, under its ceiling of ${String(ceiling)}`;
+  if (measured === size.bytes) {
+    return { fails: false, text: `${under}, as the file records.` };
+  }
+  return {
+    fails: false,
+    text: `${under}; the file records ${String(size.bytes)}. ${RECORD}`,
+  };
 }
 
 /** A test file in the json report of vitest: its path, and a result for each of its tests. */

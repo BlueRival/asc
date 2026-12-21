@@ -308,8 +308,8 @@ Things to do:
   they read with zod. A workflow installs only that zod, which `.github/scripts/package.json` and the lock file next
   to it pin. Keep its version the same as the zod under `devDependencies` in `package.json`: a test fails when the two
   differ.
-- The only JavaScript files are the apps in `test/real` that the real runs start. Each stands for an app of a user of
-  ASC that is written in JavaScript.
+- The only JavaScript files are in `test/real`: the apps that the real runs start, each of which stands for an app of a
+  user of ASC that is written in JavaScript, and `readme-globals.mjs`, the mocks for the samples of this README.
 - Run `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them
   again on Node.js 26. It runs the tests on Node.js 22 and 24 too, which are the older versions Node.js still supports,
   and on the oldest version of each that the development scripts run on: 22.18.0 and 24.3.0. The real runs test the
@@ -330,8 +330,11 @@ Things to do:
 - `npm run test:real` builds the package and runs it for real on your machine, with `require` and with `import`: get,
   set and clear through a layer and a source, `validate`, the expiry of memory, and a process that exits by itself
   while a value is still in memory. It also starts two processes that share one layer. Each makes three gets of one
-  key at the same time. The shared layer must be asked once by each process, and the source twice at most. Last, it
-  runs each example of the home page: see the next point.
+  key at the same time. The shared layer must be asked once by each process, and the source twice at most. It runs
+  each example of the home page: see the next point. Last, it runs each code sample of this README as it stands, a
+  `ts` block as TypeScript and a `js` block with `require`, and each must exit with no output. A sample uses names of
+  the application around it, such as `database` and `redis`: `test/real/readme-globals.mjs` gives each a mock. A
+  block in another language than `ts`, `js` or `sh` fails the run.
 - `site` is the folder of ASC's home page, https://bluerival.com/oss/asc. The website copies it from `main` once a
   day. The website's repository describes its format, in `docs/oss-project-page.md`. Each `javascript` code block in
   `site/pages/overview/examples` is a program that `npm run test:real` runs with the built package and no other

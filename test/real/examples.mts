@@ -6,18 +6,10 @@
 // "// " are what it must print, in that order, and it must print nothing else. So the page
 // never shows code that fails, or output that the code does not print.
 
-import { execFile } from 'node:child_process';
-import {
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scratchIn } from '../../.github/scripts/scratch.mts';
+import { type Outcome, runProgram } from './program.mts';
 
 const EXAMPLES = fileURLToPath(
   new URL('../../site/pages/overview/examples/', import.meta.url),
@@ -29,19 +21,10 @@ const BLOCK = /^```javascript[^\n]*\n(?<code>.*?)^```[ \t]*$/gmsu;
 // A line of a program that starts with this shows what the program prints.
 const PRINTS = '// ';
 
-const scratch = scratchIn(tmpdir());
-
 interface Program {
   /** The file of the example, and which of its programs this is. */
   readonly name: string;
   readonly code: string;
-}
-
-/** How a run of a program ended. `failure` is '' when it exited by itself with code 0. */
-interface Outcome {
-  readonly failure: string;
-  readonly stdout: string;
-  readonly stderr: string;
 }
 
 // Every program of every example, in the order of the files' names.
@@ -90,22 +73,13 @@ async function check(
   packageFolder: string,
   limit: number,
 ): Promise<string> {
-  const folder = scratch.make();
-  mkdirSync(join(folder, 'node_modules'));
-  symlinkSync(packageFolder, join(folder, 'node_modules', 'asc'), 'dir');
-  const file = join(folder, 'example.mjs');
-  writeFileSync(file, program.code);
-  const outcome = await new Promise<Outcome>(done => {
-    execFile(
-      process.execPath,
-      [file],
-      { cwd: folder, timeout: limit, killSignal: 'SIGKILL' },
-      (error, stdout, stderr) => {
-        done({ failure: error === null ? '' : error.message, stdout, stderr });
-      },
-    );
+  const outcome = await runProgram({
+    files: { 'example.mjs': program.code },
+    program: 'example.mjs',
+    options: [],
+    packages: { asc: packageFolder },
+    limit,
   });
-  scratch.remove(folder);
   return faultOf(program, outcome);
 }
 

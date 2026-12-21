@@ -1,3 +1,7 @@
+## 3.0.29 - 2026-12-21
+
+- Internal: the code samples of the README are run in every real run.
+
 ## 3.0.28 - 2026-12-20
 
 - Internal: the metrics file records the size of the package.

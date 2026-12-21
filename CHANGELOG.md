@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.36 - 2026-12-21
+
+- Internal: the release queue runs again the required checks that failed before its turn, instead of dropping the pull request. Closes #79
+
 ## 3.0.35 - 2026-12-21
 
 - The README shows the Socket badge. Closes #75

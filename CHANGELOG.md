@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.33 - 2026-12-21
+
+- The README shows the OpenSSF Best Practices badge. Closes #41
+
 ## 3.0.32 - 2026-12-21
 
 - The README shows the SonarQube Cloud quality gate badge.

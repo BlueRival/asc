@@ -299,7 +299,10 @@ jobs:
       # with the token of the workflow, which lasts as long as the job. A required check that
       # failed in this turn ends it; a cancelled one waits, because rerun.yml may run it again.
       # A failure from an earlier turn, which GitHub still shows when this turn pushed no new
-      # commit, is run again once (merge-rules.mts).
+      # commit, is run again once (merge-rules.mts). When a required check never reports, because
+      # its app missed the commit, the pull request is closed and reopened, so the app reads it
+      # again. The token of the workflow does that, so it starts no workflow. A pull request of
+      # Dependabot is left open: to Dependabot, a close says that nobody wants the update.
       - name: Wait for the required checks
         id: wait
         if: steps.version.outputs.tip
@@ -313,6 +316,8 @@ jobs:
           TOOLS: ${{ github.workspace }}/tools/.github/scripts
         run: |
           rerun=false
+          reopened=0
+          author="$(jq -r .author.login "$RUNNER_TEMP/pull-request.json")"
           # GitHub may report the head the queue pushed over (OLD) for a while after the
           # push. That is not a move: wait until it shows TIP, up to 30 reads.
           stale=0
@@ -354,7 +359,8 @@ jobs:
             # reports: both wait.
             checks="$(gh pr checks "$PULL_REQUEST" --repo "$REPO" --json name,bucket,startedAt,link 2>/dev/null)" || true
             [ -n "$checks" ] || checks='[]'
-            readiness="$(REQUIRED="$required" CHECKS="$checks" SINCE="$SINCE" RERUN="$rerun" node "$TOOLS/merge-readiness.mts")"
+            readiness="$(REQUIRED="$required" CHECKS="$checks" SINCE="$SINCE" NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              RERUN="$rerun" REOPENED="$reopened" node "$TOOLS/merge-readiness.mts")"
             case "$readiness" in
               ready)
                 echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -370,6 +376,27 @@ jobs:
                   gh run rerun "$run" --failed --repo "$REPO"
                 done
                 rerun=true
+                ;;
+              "reopen: "*)
+                reopened=$((reopened + 1))
+                if [ "$author" = app/dependabot ]; then
+                  echo "Never reported: ${readiness#reopen: }. Close and reopen the pull request by hand if it stays so."
+                else
+                  echo "Reopening the pull request: these required checks never reported: ${readiness#reopen: }"
+                  gh pr close "$PULL_REQUEST" --repo "$REPO" || echo "Not closed; waiting on."
+                  # Never left closed because one request failed. Reopening an open pull
+                  # request changes nothing.
+                  for attempt in 1 2 3 4 5; do
+                    if gh pr reopen "$PULL_REQUEST" --repo "$REPO"; then
+                      break
+                    fi
+                    if [ "$attempt" = 5 ]; then
+                      echo "::error::The pull request is closed and could not be reopened: reopen it, and approve it again."
+                      exit 1
+                    fi
+                    sleep 10
+                  done
+                fi
                 ;;
             esac
             sleep 20

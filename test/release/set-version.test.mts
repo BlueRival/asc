@@ -229,6 +229,16 @@ describe('set-version command line', () => {
     assert.equal(git(repo, ['status', '--porcelain']), '');
   });
 
+  it('sets the version of a branch named like a file it holds', () => {
+    git(repo, ['branch', '-m', 'a.txt']);
+
+    assert.equal(
+      main(['minor'], env, { repo, now }),
+      'version: 1.3.0 (committed)',
+    );
+    assert.deepEqual(onTop(), ['Set version to 1.3.0', 'Add a']);
+  });
+
   it('replaces a version commit that a newer release on the target branch made stale', () => {
     main(['minor'], env, { repo, now });
     moveMain('package.json', '{ "name": "sample", "version": "1.3.0" }\n');

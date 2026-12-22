@@ -1,9 +1,11 @@
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { parse } from 'yaml';
 import { scratchIn } from '../../.github/scripts/scratch.mts';
+import { Project } from '../../lint/site-schema.mts';
 import { readSite, siteProblems } from '../../lint/site.mts';
 
 const scratch = scratchIn(tmpdir());
@@ -82,6 +84,20 @@ describe('site/, checked against the specification of the website', () => {
     const { files, problems } = readSite(SITE);
     expect(problems).toEqual([]);
     expect(siteProblems(files)).toEqual([]);
+  });
+
+  it('lists the badges of the README, in its order', () => {
+    const readme = readFileSync(join(SITE, '..', 'README.md'), 'utf8');
+    const inReadme = [
+      ...readme.matchAll(
+        /^\[!\[(?<text>[^\]]+)\]\((?<picture>[^)]+)\)\]\((?<href>[^)]+)\)$/gmu,
+      ),
+    ].map(match => ({ ...match.groups }));
+    const project = Project.parse(
+      parse(readFileSync(join(SITE, 'project.yaml'), 'utf8')),
+    );
+    expect(inReadme.length).toBeGreaterThan(0);
+    expect(project.badges).toEqual(inReadme);
   });
 
   it('finds no problem in a folder that keeps every rule', () => {

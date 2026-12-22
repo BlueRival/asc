@@ -4,7 +4,7 @@
 
 [![Release](https://github.com/BlueRival/asc/actions/workflows/release.yml/badge.svg)](https://github.com/BlueRival/asc/actions/workflows/release.yml)
 [![Security](https://github.com/BlueRival/asc/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/BlueRival/asc/actions/workflows/security.yml)
-[![codecov](https://codecov.io/gh/BlueRival/asc/graph/badge.svg)](https://codecov.io/gh/BlueRival/asc)
+[![codecov](https://codecov.io/gh/BlueRival/asc/branch/main/graph/badge.svg)](https://codecov.io/gh/BlueRival/asc)
 [![Quality Gate Status](https://sonarqube.us/api/project_badges/measure?project=BlueRival_asc&metric=alert_status)](https://sonarqube.us/summary/new_code?id=BlueRival_asc)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/BlueRival/asc/badge)](https://scorecard.dev/viewer/?uri=github.com/BlueRival/asc)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18491/badge)](https://www.bestpractices.dev/projects/18491)

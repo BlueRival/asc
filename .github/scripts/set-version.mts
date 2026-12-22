@@ -186,7 +186,8 @@ function rebuildAndSet(change: VersionChange): string {
   if (rebuilt.status === 'needs hands') {
     return `needs hands: ${rebuilt.reason}`;
   }
-  git(repo, ['reset', '-q', '--hard', branch]);
+  // The full name: git refuses a short one that is the name of a file or folder too.
+  git(repo, ['reset', '-q', '--hard', `refs/heads/${branch}`]);
   const { version } = setVersion(change);
   if (sameAs(repo, old, baseRef)) {
     git(repo, ['reset', '-q', '--hard', old]);

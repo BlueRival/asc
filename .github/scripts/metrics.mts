@@ -307,6 +307,13 @@ async function measureCode(): Promise<Measured> {
   return { lintFindings: findings, vulnerabilities: audit };
 }
 
+// One after the other: the pack builds dist again, and the lint reads the types in dist. The
+// size is not a service: when npm pack fails, the check fails.
+async function measureCodeThenPack() {
+  const code = await measureCode();
+  return { code, bytes: await packageBytes() };
+}
+
 // The metrics that services give. One that does not answer is left out.
 async function measureServices(bars: Bars): Promise<Measured> {
   const project = readWith(packageSchema, 'package.json');
@@ -353,11 +360,9 @@ function written(bars: Bars, measured: Measured, bytes: number): Bars {
 
 async function main(): Promise<void> {
   const bars = readWith(barsSchema, BARS_FILE);
-  // The size is not a service: when npm pack fails, the check fails.
-  const [code, services, bytes] = await Promise.all([
-    measureCode(),
+  const [{ code, bytes }, services] = await Promise.all([
+    measureCodeThenPack(),
     measureServices(bars),
-    packageBytes(),
   ]);
   const measured = { ...measureTests(), ...code, ...services };
   const findings = compare(values(bars), measured);

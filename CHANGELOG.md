@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.41 - 2026-12-22
+
+- Internal: the release bot reopens a pull request whose required check never reports.
+
 ## 3.0.40 - 2026-12-22
 
 - Internal: the release queue reopens a pull request whose required check never reports, instead of waiting for it.

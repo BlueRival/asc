@@ -1,3 +1,7 @@
+## 3.0.47 - 2026-12-22
+
+- Internal: the metrics no longer report false lint findings.
+
 ## 3.0.46 - 2026-12-22
 
 - Fixed: the coverage badge shows the coverage instead of "unknown".

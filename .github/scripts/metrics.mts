@@ -24,6 +24,7 @@ import {
   LEVELS,
   levelOf,
   type Measured,
+  median,
   minutesBetween,
   packageSize,
   raised,
@@ -44,6 +45,10 @@ const SERVICE_TIMEOUT_MS = 20_000;
 const MAX_OUTPUT = 50_000_000;
 // npm's own limit for a package is far below this; it only bounds the number.
 const MAX_PACKAGE_BYTES = 10_000_000_000;
+// An odd number, so one slow release does not move the median.
+const RELEASES_MEASURED = 5;
+// The step of release.yml that sends the package to npm.
+const PUBLISH_STEP = 'Publish that package';
 const MIN_COMPARABLES = 2;
 const MAX_COMPARABLES = 5;
 
@@ -62,7 +67,7 @@ const barsSchema = z.strictObject({
   bestPracticesLevel: z.enum(LEVELS),
   // The number of the project on bestpractices.dev, or null before it has one.
   bestPracticesProject: z.number().int().min(1).nullable(),
-  mergeToPublishedMinutes: z.number().min(0).max(100_000),
+  releaseMinutes: z.number().min(0).max(100_000),
   testTimeMinutes: z.number().int().min(1).max(600),
   // The size of the package, its ceiling, and the packages the ceiling comes from (L7 of the
   // open-source standard).
@@ -108,9 +113,18 @@ const testsSchema = z.object({
     .max(10_000),
 });
 
+// The last releases, each with the id of its run and the time of its merge.
+const releasesSchema = z
+  .array(
+    z.object({
+      id: z.number().int().min(1),
+      merged: z.iso.datetime({ offset: true }),
+    }),
+  )
+  .min(1)
+  .max(RELEASES_MEASURED);
+
 const packageSchema = z.object({
-  name: z.string().max(214),
-  version: z.string().max(100),
   repository: z.object({
     url: z
       .string()
@@ -236,29 +250,32 @@ async function bestPracticesLevel(project: number | null): Promise<number> {
   return LEVELS.indexOf(level);
 }
 
-// From the merge that made the current version to its publication on npm.
-async function mergeToPublished(
-  repo: string,
-  name: string,
-  version: string,
-): Promise<number> {
-  const merged = z.iso
-    .datetime()
-    .parse(
-      (
-        await output('gh', [
-          'api',
-          `repos/${repo}/commits/v${version}`,
-          '--jq',
-          '.commit.committer.date',
-        ])
-      ).trim(),
-    );
-  const times = z
-    .record(z.string(), z.string())
-    .parse(JSON.parse(await output('npm', ['view', name, 'time', '--json'])));
-  const published = z.iso.datetime().parse(times[version]);
-  return minutesBetween(merged, published);
+// When a run of the release workflow had sent the package to npm.
+async function sentToNpm(repo: string, run: number): Promise<string> {
+  const steps = `.jobs[].steps[] | select(.name == "${PUBLISH_STEP}") | .completed_at`;
+  const path = `repos/${repo}/actions/runs/${String(run)}/jobs?per_page=100`;
+  const time = await output('gh', ['api', path, '--jq', steps]);
+  return z.iso.datetime().parse(time.trim());
+}
+
+// The minutes from the merge until the package is sent to npm, as the median of the last
+// releases that went through. The time npm then takes to show the version is left out: in the
+// 12 releases up to 3.0.39 it took 1.5 to 6.4 minutes, while the run of asc before it took 1.1
+// to 1.8 in 11 of them. asc cannot change npm's part, and it hid whether asc's own got slower.
+async function releaseMinutes(repo: string): Promise<number> {
+  const path = `repos/${repo}/actions/workflows/release.yml/runs?status=success&per_page=${String(RELEASES_MEASURED)}`;
+  const fields = '[.workflow_runs[] | {id, merged: .head_commit.timestamp}]';
+  const releases = parseWith(
+    releasesSchema,
+    JSON.parse(await output('gh', ['api', path, '--jq', fields])),
+    'GitHub answered with releases this script does not know',
+  );
+  const minutes = await Promise.all(
+    releases.map(async ({ id, merged }) =>
+      minutesBetween(merged, await sentToNpm(repo, id)),
+    ),
+  );
+  return median(minutes);
 }
 
 // The metrics that npm test wrote into coverage/.
@@ -303,15 +320,12 @@ async function measureServices(bars: Bars): Promise<Measured> {
       'bestPracticesLevel',
       async () => await bestPracticesLevel(bars.bestPracticesProject),
     ),
-    ask(
-      'mergeToPublishedMinutes',
-      async () => await mergeToPublished(repo, project.name, project.version),
-    ),
+    ask('releaseMinutes', async () => await releaseMinutes(repo)),
   ]);
   return {
     scorecard: score,
     bestPracticesLevel: level,
-    mergeToPublishedMinutes: minutes,
+    releaseMinutes: minutes,
   };
 }
 

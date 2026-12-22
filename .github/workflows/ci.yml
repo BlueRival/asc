@@ -35,6 +35,9 @@ jobs:
   test:
     name: Test (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the metrics read how long the last releases took
     strategy:
       fail-fast: false
       matrix:

@@ -9,7 +9,7 @@
   "scorecard": 9.7,
   "bestPracticesLevel": "passing",
   "bestPracticesProject": 18491,
-  "mergeToPublishedMinutes": 2.8,
+  "releaseMinutes": 1.8,
   "testTimeMinutes": 15,
   "size": {
     "bytes": 43452,

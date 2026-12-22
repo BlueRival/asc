@@ -4,6 +4,7 @@ import {
   compare,
   describeFinding,
   levelOf,
+  median,
   minutesBetween,
   packageSize,
   raised,
@@ -23,7 +24,7 @@ const bars: Values = {
   vulnerabilities: 0,
   scorecard: 8.7,
   bestPracticesLevel: 0,
-  mergeToPublishedMinutes: 3,
+  releaseMinutes: 3,
 };
 
 const finding = (measured: Parameters<typeof compare>[1], name: string) =>
@@ -49,8 +50,7 @@ describe('compare', () => {
 
   it('only warns when a time gets worse', () => {
     const found =
-      finding({ mergeToPublishedMinutes: 9 }, 'mergeToPublishedMinutes') ??
-      assert.fail();
+      finding({ releaseMinutes: 9 }, 'releaseMinutes') ?? assert.fail();
     assert.equal(found.verdict, 'worse');
     assert.equal(found.fails, false);
   });
@@ -96,10 +96,7 @@ const level = (measured: Parameters<typeof compare>[1], name: string) =>
 describe('levelOf', () => {
   it('marks a failure as an error, a worse time or a gap as a warning, the rest as a notice', () => {
     assert.equal(level({ vulnerabilities: 1 }, 'vulnerabilities'), 'error');
-    assert.equal(
-      level({ mergeToPublishedMinutes: 9 }, 'mergeToPublishedMinutes'),
-      'warning',
-    );
+    assert.equal(level({ releaseMinutes: 9 }, 'releaseMinutes'), 'warning');
     assert.equal(level({}, 'scorecard'), 'warning');
     assert.equal(level({ scorecard: 8.7 }, 'scorecard'), 'notice');
     assert.equal(level({ scorecard: 9 }, 'scorecard'), 'notice');
@@ -174,6 +171,17 @@ const comparable = (bytes: number) => ({
 });
 
 const COMPARABLES = [comparable(1000), comparable(3000), comparable(2000)];
+
+describe('median', () => {
+  it('is the middle number in order of size, whatever one slow release took', () => {
+    assert.equal(median([1.7, 12.9, 1.1, 1.5, 1.6]), 1.6);
+  });
+
+  it('is the mean of the two middle numbers of an even count, and 0 for none', () => {
+    assert.equal(median([4, 1, 2, 9]), 3);
+    assert.equal(median([]), 0);
+  });
+});
 
 describe('sizeCeiling', () => {
   it('is 125 percent of the median of an odd count, in whole bytes', () => {

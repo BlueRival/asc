@@ -51,7 +51,9 @@ function readiness(checks: readonly Check[]): Ran {
       REQUIRED: JSON.stringify(['Test', 'Lint']),
       CHECKS: JSON.stringify(checks),
       SINCE: '2026-12-21T18:00:00Z',
+      NOW: '2026-12-21T18:01:00Z',
       RERUN: 'false',
+      REOPENED: '0',
     },
   });
 }
@@ -194,6 +196,23 @@ describe('a release script that reads no repository, run as a command', () => {
     );
   });
 
+  it('merge-readiness prints the checks to reopen the pull request for', () => {
+    assert.deepEqual(
+      run('merge-readiness.mts', [], {
+        cwd: ANYWHERE,
+        environment: {
+          REQUIRED: '["Sonar"]',
+          CHECKS: '[]',
+          SINCE: '2026-12-21T18:00:00Z',
+          NOW: '2026-12-21T18:04:00Z',
+          RERUN: 'false',
+          REOPENED: '1',
+        },
+      }),
+      { status: 0, stdout: 'reopen: Sonar\n', stderr: '' },
+    );
+  });
+
   it('merge-readiness fails, and says why, when SINCE is not a time', () => {
     const ran = run('merge-readiness.mts', [], {
       cwd: ANYWHERE,
@@ -201,7 +220,9 @@ describe('a release script that reads no repository, run as a command', () => {
         REQUIRED: '["Test"]',
         CHECKS: '[]',
         SINCE: 'today',
+        NOW: '2026-12-21T18:01:00Z',
         RERUN: 'false',
+        REOPENED: '0',
       },
     });
 
@@ -209,7 +230,7 @@ describe('a release script that reads no repository, run as a command', () => {
     assert.equal(ran.stdout, '');
     assert.match(
       ran.stderr,
-      /^REQUIRED, CHECKS, SINCE or RERUN is not valid:\n /u,
+      /^REQUIRED, CHECKS, SINCE, NOW, RERUN or REOPENED is not valid:\n /u,
     );
   });
 
@@ -220,7 +241,9 @@ describe('a release script that reads no repository, run as a command', () => {
         REQUIRED: '["Test"]',
         CHECKS: '{"name":"Test"}',
         SINCE: '2026-12-21T18:00:00Z',
+        NOW: '2026-12-21T18:01:00Z',
         RERUN: 'false',
+        REOPENED: '0',
       },
     });
 

@@ -6,8 +6,13 @@ import {
 } from '../../.github/scripts/merge-rules.mts';
 
 // This turn began at 18:00. A check that started at 17:00 is from an earlier turn.
-const NOW = { since: '2026-12-21T18:00:00Z', rerun: false };
-const RERUN = { since: '2026-12-21T18:00:00Z', rerun: true };
+const NOW = {
+  since: '2026-12-21T18:00:00Z',
+  now: '2026-12-21T18:01:00Z',
+  rerun: false,
+  reopened: 0,
+};
+const RERUN = { ...NOW, rerun: true };
 const THIS_TURN = '2026-12-21T18:05:00Z';
 const EARLIER = '2026-12-21T17:00:00Z';
 
@@ -182,5 +187,58 @@ describe('mergeReadiness, on a second admission with no change to the branch', (
       mergeReadiness(['Test'], [check('Test', 'fail', '')], NOW),
       { state: 'failed', failed: ['Test'] },
     );
+  });
+});
+
+// The turn, the given number of minutes and seconds after it began.
+const after = (time: string, reopened: number) => ({
+  ...NOW,
+  now: `2026-12-21T18:${time}Z`,
+  reopened,
+});
+
+describe('mergeReadiness, when a required check never reports', () => {
+  const checks = [pass('Test')];
+  const required = ['Test', 'Sonar'];
+  const reopen = { state: 'reopen', missing: ['Sonar'] };
+  const wait = { state: 'wait', waiting: ['Sonar'] };
+
+  it('reopens the pull request after 2, 4 and 6 minutes, and then only waits', () => {
+    assert.deepEqual(mergeReadiness(required, checks, after('01:59', 0)), wait);
+    assert.deepEqual(
+      mergeReadiness(required, checks, after('02:00', 0)),
+      reopen,
+    );
+    assert.deepEqual(mergeReadiness(required, checks, after('03:59', 1)), wait);
+    assert.deepEqual(
+      mergeReadiness(required, checks, after('04:00', 1)),
+      reopen,
+    );
+    assert.deepEqual(
+      mergeReadiness(required, checks, after('06:00', 2)),
+      reopen,
+    );
+    assert.deepEqual(mergeReadiness(required, checks, after('59:00', 3)), wait);
+  });
+
+  it('waits while another required check is still running', () => {
+    assert.deepEqual(
+      mergeReadiness(required, [check('Test', 'pending')], after('30:00', 0)),
+      { state: 'wait', waiting: ['Test', 'Sonar'] },
+    );
+  });
+
+  it('never merges without the check, and fails first when another one failed', () => {
+    assert.deepEqual(
+      mergeReadiness(required, [check('Test', 'fail')], after('30:00', 0)),
+      { state: 'failed', failed: ['Test'] },
+    );
+  });
+
+  it('waits, and never reopens, when no required check is known', () => {
+    assert.deepEqual(mergeReadiness([], checks, after('30:00', 0)), {
+      state: 'wait',
+      waiting: [],
+    });
   });
 });

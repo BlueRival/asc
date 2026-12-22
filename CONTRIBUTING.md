@@ -50,7 +50,8 @@ versions Node.js still supports, and on the oldest version of each that the deve
   the two differ.
 - The only JavaScript files are in `test/real`: the apps that the real runs start, each of which stands for an app of a
   user of asc that is written in JavaScript, and `readme-globals.mjs`, the mocks for the samples of the README.
-- Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.
+- Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks, and CI fails on a
+  file that Prettier would change.
   The lint covers every JavaScript and TypeScript file, and limits how long, how branched and how hard to follow a
   function in `src`, `lint`, `bin`, `.github/scripts` and the scripts of the real runs may be. The lint rules of asc's
   own are in `lint/rules.mts`, and their tests in `test/lint`.

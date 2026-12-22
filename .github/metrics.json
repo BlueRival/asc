@@ -12,7 +12,7 @@
   "releaseMinutes": 1.8,
   "testTimeMinutes": 15,
   "size": {
-    "bytes": 43452,
+    "bytes": 43494,
     "ceiling": 291473,
     "comparables": [
       {

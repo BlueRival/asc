@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.44 - 2026-12-22
+
+- Internal: CI checks the format of every file.
+
 ## 3.0.43 - 2026-12-22
 
 - The page of asc on bluerival.com shows the badges of the README.

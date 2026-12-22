@@ -37,9 +37,15 @@ const REFUSED: readonly (readonly [RegExp, string])[] = [
   [/QBasic|Qbasic|QBASIC/u, 'writes qBasic with a capital Q'],
 ];
 
-/** What the reader sees of some HTML: no tags, and each character reference as one character. */
+/**
+ * What the reader sees of some HTML: the text between its tags, with each character reference
+ * as one character. It is only measured and searched, never put into a page.
+ */
 function shownText(html: string): string {
-  return html.replaceAll(/<[^>]+>/gu, '').replaceAll(/&[#\w]+;/gu, '.');
+  return html
+    .split(/<[^>]+>/u)
+    .join('')
+    .replaceAll(/&[#\w]+;/gu, '.');
 }
 
 function insideOf(

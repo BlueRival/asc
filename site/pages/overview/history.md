@@ -1,3 +1,7 @@
+## 3.0.46 - 2026-12-22
+
+- Fixed: the coverage badge shows the coverage instead of "unknown".
+
 ## 3.0.45 - 2026-12-22
 
 - Internal: asc is built and checked with TypeScript 7.1.2.

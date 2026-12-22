@@ -130,6 +130,9 @@ The website's repository describes its format, in `docs/oss-project-page.md`. Ea
 lines of a block that start with two slashes and a space are what it must print, and it must print nothing else. So
 an example that needs another package, fails, or shows output it does not print fails the real run.
 
+`npm test` checks the whole folder against that format, with the rules in `lint/site.mts`, so a page the website
+would refuse fails before it is released. When the format changes, change the rules with it.
+
 `CHANGELOG.md` and `site/pages/overview/history.md` list the releases. Only the release bot writes them: see
 [Releases](#releases). Do not edit them by hand.
 

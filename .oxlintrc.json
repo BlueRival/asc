@@ -107,9 +107,9 @@
         "typescript/prefer-promise-reject-errors": "error",
         "typescript/prefer-readonly": "error",
         // A parameter type that this code writes out lets nothing of the value be changed.
-        // A method counts as fixed. The Error of the language and the syntax node of the
-        // linter are types of others, and not ours to change. ContractError is an Error: it
-        // adds nothing that can be changed.
+        // A method counts as fixed. The Error of the language, the syntax node of the linter,
+        // the tokens of marked and the schemas of zod are types of others, and not ours to
+        // change. ContractError is an Error: it adds nothing that can be changed.
         "typescript/prefer-readonly-parameter-types": [
           "error",
           {
@@ -125,7 +125,20 @@
                 "name": ["ClusterWorkerLike"],
                 "path": "src/system.ts"
               },
-              { "from": "package", "name": ["Ranged"], "package": "oxlint" }
+              { "from": "package", "name": ["Ranged"], "package": "oxlint" },
+              {
+                "from": "package",
+                "name": [
+                  "Token",
+                  "Image",
+                  "Link",
+                  "Code",
+                  "Heading",
+                  "Generic"
+                ],
+                "package": "marked"
+              },
+              { "from": "package", "name": ["ZodType"], "package": "zod" }
             ],
             "ignoreInferredTypes": true,
             "treatMethodsAsReadonly": true
@@ -208,6 +221,11 @@
         "max-params": ["error", 3],
         "max-statements": ["error", 15]
       }
+    },
+    {
+      // The fields of the files of site/ are named by the website's specification.
+      "files": ["lint/site-schema.mts"],
+      "rules": { "asc/camelcase": "off" }
     },
     {
       // What the library and a lint rule may not read: the environment, the clock and random

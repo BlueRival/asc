@@ -1,3 +1,7 @@
+## 3.0.37 - 2026-12-22
+
+- Internal: a test checks the website folder against the website's specification.
+
 ## 3.0.36 - 2026-12-21
 
 - Internal: the release queue runs again the required checks that failed before its turn, instead of dropping the pull request. Closes #79

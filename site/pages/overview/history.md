@@ -1,3 +1,7 @@
+## 3.0.45 - 2026-12-22
+
+- Internal: asc is built and checked with TypeScript 7.1.2.
+
 ## 3.0.44 - 2026-12-22
 
 - Internal: CI checks the format of every file.

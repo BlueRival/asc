@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.40 - 2026-12-22
+
+- Internal: the release queue reopens a pull request whose required check never reports, instead of waiting for it.
+
 ## 3.0.39 - 2026-12-22
 
 - Internal: the release queue takes a branch that has the name of a file or folder.

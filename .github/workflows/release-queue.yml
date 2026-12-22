@@ -66,7 +66,8 @@ jobs:
     steps:
       # A commit pushed with the token of the workflow itself would not start the checks of
       # the pull request. The bot's token does. It lasts one hour, so it is used only up to
-      # the push; the merge gets a token of its own.
+      # the push and to reopen the pull request in the first minutes after it; the merge gets a
+      # token of its own.
       - name: Bot token
         id: bot
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -301,13 +302,16 @@ jobs:
       # A failure from an earlier turn, which GitHub still shows when this turn pushed no new
       # commit, is run again once (merge-rules.mts). When a required check never reports, because
       # its app missed the commit, the pull request is closed and reopened, so the app reads it
-      # again. The token of the workflow does that, so it starts no workflow. A pull request of
-      # Dependabot is left open: to Dependabot, a close says that nobody wants the update.
+      # again. The bot does that, and the workflows run again: after a reopen with the token of the
+      # workflow, GitHub holds them for a person's approval, and the merge is refused. A pull
+      # request of Dependabot is left open: to Dependabot, a close says that nobody wants the
+      # update.
       - name: Wait for the required checks
         id: wait
         if: steps.version.outputs.tip
         env:
           GH_TOKEN: ${{ github.token }}
+          BOT_TOKEN: ${{ steps.bot.outputs.token }}
           PULL_REQUEST: ${{ steps.version.outputs.number }}
           TIP: ${{ steps.version.outputs.tip }}
           OLD: ${{ steps.pr.outputs.old }}
@@ -383,19 +387,19 @@ jobs:
                   echo "Never reported: ${readiness#reopen: }. Close and reopen the pull request by hand if it stays so."
                 else
                   echo "Reopening the pull request: these required checks never reported: ${readiness#reopen: }"
-                  gh pr close "$PULL_REQUEST" --repo "$REPO" || echo "Not closed; waiting on."
-                  # Never left closed because one request failed. Reopening an open pull
-                  # request changes nothing.
-                  for attempt in 1 2 3 4 5; do
-                    if gh pr reopen "$PULL_REQUEST" --repo "$REPO"; then
-                      break
-                    fi
-                    if [ "$attempt" = 5 ]; then
-                      echo "::error::The pull request is closed and could not be reopened: reopen it, and approve it again."
-                      exit 1
-                    fi
-                    sleep 10
-                  done
+                  if GH_TOKEN="$BOT_TOKEN" gh pr close "$PULL_REQUEST" --repo "$REPO"; then
+                    # Never left closed because one request failed.
+                    for attempt in 1 2 3 4 5; do
+                      if GH_TOKEN="$BOT_TOKEN" gh pr reopen "$PULL_REQUEST" --repo "$REPO"; then
+                        break
+                      fi
+                      if [ "$attempt" = 5 ]; then
+                        echo "::error::The pull request is closed and could not be reopened: reopen it, and approve it again."
+                        exit 1
+                      fi
+                      sleep 10
+                    done
+                  fi
                 fi
                 ;;
             esac

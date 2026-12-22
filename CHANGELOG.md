@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.38 - 2026-12-22
+
+- Internal: Socket scans the dependency changes of every pull request.
+
 ## 3.0.37 - 2026-12-22
 
 - Internal: a test checks the website folder against the website's specification.

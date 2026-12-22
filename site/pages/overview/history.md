@@ -1,3 +1,7 @@
+## 3.0.42 - 2026-12-22
+
+- Internal: the release time counts asc's own part, not the time npm takes to show a version.
+
 ## 3.0.41 - 2026-12-22
 
 - Internal: the release bot reopens a pull request whose required check never reports.

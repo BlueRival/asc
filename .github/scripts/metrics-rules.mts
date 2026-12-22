@@ -21,7 +21,7 @@ export const NAMES = [
   'vulnerabilities',
   'scorecard',
   'bestPracticesLevel',
-  'mergeToPublishedMinutes',
+  'releaseMinutes',
 ] as const;
 
 export type MetricName = (typeof NAMES)[number];
@@ -42,7 +42,7 @@ export const METRICS: Readonly<Record<MetricName, Rule>> = {
   vulnerabilities: { better: 'lower', worse: 'fails' },
   scorecard: { better: 'higher', worse: 'fails' },
   bestPracticesLevel: { better: 'higher', worse: 'fails' },
-  mergeToPublishedMinutes: { better: 'lower', worse: 'warns' },
+  releaseMinutes: { better: 'lower', worse: 'warns' },
 };
 
 /** A number for each metric. */
@@ -163,17 +163,19 @@ const CEILING_PERCENT = 125;
 const PERCENT = 100;
 const RECORD = 'Run `npm run metrics -- --write` to record it.';
 
+/** The middle number, or the mean of the two middle ones of an even count. 0 for no number. */
+export function median(numbers: readonly number[]): number {
+  const sorted = numbers.toSorted((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? (sorted[middle] ?? 0)
+    : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+}
+
 /** 125 percent of the median size of the comparable packages, in whole bytes. */
 export function sizeCeiling(comparables: readonly Comparable[]): number {
-  const sizes = comparables
-    .map(comparable => comparable.bytes)
-    .toSorted((a, b) => a - b);
-  const middle = Math.floor(sizes.length / 2);
-  const median =
-    sizes.length % 2 === 1
-      ? (sizes[middle] ?? 0)
-      : ((sizes[middle - 1] ?? 0) + (sizes[middle] ?? 0)) / 2;
-  return Math.floor((median * CEILING_PERCENT) / PERCENT);
+  const middle = median(comparables.map(comparable => comparable.bytes));
+  return Math.floor((middle * CEILING_PERCENT) / PERCENT);
 }
 
 /** What the size of the package says against the file. */

@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.39 - 2026-12-22
+
+- Internal: the release queue takes a branch that has the name of a file or folder.
+
 ## 3.0.38 - 2026-12-22
 
 - Internal: Socket scans the dependency changes of every pull request.

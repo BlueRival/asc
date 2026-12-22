@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.43 - 2026-12-22
+
+- The page of asc on bluerival.com shows the badges of the README.
+
 ## 3.0.42 - 2026-12-22
 
 - Internal: the release time counts asc's own part, not the time npm takes to show a version.

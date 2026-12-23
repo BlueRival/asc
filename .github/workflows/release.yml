@@ -10,10 +10,10 @@ name: Release
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review]
-  pull_request_review:
-    types: [submitted]
-  pull_request_target:
-    types: [labeled]
+  # An approval, or the label "release": see approval.yml.
+  workflow_run:
+    workflows: [Approval]
+    types: [completed]
   push:
     branches: [main, 'main_v[0-9]+']
     tags: ['v*']
@@ -48,6 +48,6 @@ jobs:
       id-token: write
       attestations: write
       security-events: write
-    uses: BlueRival/.github-oss/.github/workflows/oss.yml@279f526d2720657553fe12f3543689ab6f40be74 # main
+    uses: BlueRival/.github-oss/.github/workflows/oss.yml@411c9849f237a9c478df047324df9d1bda757730 # main
     secrets:
       RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}

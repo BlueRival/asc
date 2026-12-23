@@ -193,7 +193,7 @@ shared workflow that asc uses.
    never merge anything. An admin approves a pull request in one of three ways:
    - an approving review on GitHub;
    - the label `release`, for a pull request the admin opened, because GitHub does not let the author of a pull
-     request approve it, or for one from a fork;
+     request approve it. The label does not count on a pull request from a fork;
    - Actions, Release, Run workflow, or this command:
 
      ```sh

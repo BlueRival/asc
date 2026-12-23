@@ -263,8 +263,10 @@ async function sentToNpm(repo: string, run: number): Promise<string> {
 // 12 releases up to 3.0.39 it took 1.5 to 6.4 minutes, while the run of asc before it took 1.1
 // to 1.8 in 11 of them. asc cannot change npm's part, and it hid whether asc's own got slower.
 async function releaseMinutes(repo: string): Promise<number> {
-  const path = `repos/${repo}/actions/workflows/release.yml/runs?status=success&per_page=${String(RELEASES_MEASURED)}`;
-  const fields = '[.workflow_runs[] | {id, merged: .head_commit.timestamp}]';
+  // release.yml also runs for pull requests and for main. Only a run for a version tag is a
+  // release.
+  const path = `repos/${repo}/actions/workflows/release.yml/runs?status=success&event=push&per_page=100`;
+  const fields = `[.workflow_runs[] | select(.head_branch | startswith("v")) | {id, merged: .head_commit.timestamp}][:${String(RELEASES_MEASURED)}]`;
   const releases = parseWith(
     releasesSchema,
     JSON.parse(await output('gh', ['api', path, '--jq', fields])),

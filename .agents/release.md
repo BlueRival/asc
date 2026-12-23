@@ -4,7 +4,7 @@
 
 - Only an organization admin admits a pull request to the release queue: an approving review of its current head
   commit, the label `release` on a pull request the admin opened, or
-  `gh workflow run release-queue.yml -f pull_request=<number>`. An agent may review and comment; it never approves.
+  `gh workflow run release.yml -f pull_request=<number>`. An agent may review and comment; it never approves.
 - Never set the version, and never edit `CHANGELOG.md` or `site/pages/overview/history.md`. The queue writes them in
   the version commit it adds at the pull request's turn.
 - A push to the branch after the approval ends its turn: it needs a new approval.

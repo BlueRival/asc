@@ -16,9 +16,6 @@ badges:
   - text: 'Release'
     picture: https://github.com/BlueRival/asc/actions/workflows/release.yml/badge.svg
     href: https://github.com/BlueRival/asc/actions/workflows/release.yml
-  - text: 'Security'
-    picture: https://github.com/BlueRival/asc/actions/workflows/security.yml/badge.svg?branch=main
-    href: https://github.com/BlueRival/asc/actions/workflows/security.yml
   - text: 'codecov'
     picture: https://codecov.io/gh/BlueRival/asc/branch/main/graph/badge.svg
     href: https://codecov.io/gh/BlueRival/asc

@@ -10,9 +10,6 @@
 // unmeasured, which warns. GitHub is asked through gh, which needs GH_TOKEN in a workflow.
 //
 // Run `npm run lint` first too: the lint reads the types of the built package.
-//
-// One number of the file is not measured here: testTimeMinutes. The Test time job of CI
-// measures the run it is in.
 
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -68,7 +65,6 @@ const barsSchema = z.strictObject({
   // The number of the project on bestpractices.dev, or null before it has one.
   bestPracticesProject: z.number().int().min(1).nullable(),
   releaseMinutes: z.number().min(0).max(100_000),
-  testTimeMinutes: z.number().int().min(1).max(600),
   // The size of the package, its ceiling, and the packages the ceiling comes from (L7 of the
   // open-source standard).
   size: z.strictObject({

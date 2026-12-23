@@ -18,7 +18,7 @@ nvm use
 Lint, the type check, the build and the release run on that version only. Older versions of Node.js are used for one
 thing: testing that asc still runs on them. `engines` in `package.json` says which versions those are. From the day a
 newer LTS version exists than the one `.nvmrc` names, every pull request fails until asc is moved to it.
-`.github/workflows/ci.yml` says how.
+`.agents/node-lines.md` says how.
 
 Run these before you open the pull request:
 
@@ -44,9 +44,9 @@ versions Node.js still supports, and on the oldest version of each that the deve
 - The scripts in `bin`, `lint` and `.github/scripts` are TypeScript too, and so are the scripts in `test/real` that do
   the real runs. Node.js runs them as they are, with no build before them. That takes Node.js 22.18.0 or newer in the
   22 line, and 24.3.0 or newer in the 24 line: before 24.3.0, Node.js prints a warning each time it runs one. The
-  scripts in `.github/scripts` do what [Releases](#releases) describes. Their tests are in `test/release`. They check
-  what they read with zod. A workflow installs only that zod, which `.github/scripts/package.json` and the lock file
-  next to it pin. Keep its version the same as the zod under `devDependencies` in `package.json`: a test fails when
+  scripts in `.github/scripts` measure the health numbers of `.github/metrics.json`. Their tests are in `test/release`.
+  They check what they read with zod. The real runs install only that zod, for the samples of the README:
+  `.github/scripts/package.json` and the lock file next to it pin it. Keep its version the same as the zod under `devDependencies` in `package.json`: a test fails when
   the two differ.
 - The only JavaScript files are in `test/real`: the apps that the real runs start, each of which stands for an app of a
   user of asc that is written in JavaScript, and `readme-globals.mjs`, the mocks for the samples of the README.
@@ -184,15 +184,20 @@ workflow built it, from which commit. To check that a package was built by the r
 gh attestation verify asc-<version>.tgz --repo BlueRival/asc
 ```
 
+The steps are in the workflow that BlueRival's open-source projects share,
+https://github.com/BlueRival/.github-oss. `.github/pipeline.json` holds what is particular to asc: its commands, the
+versions of Node.js to test on, and where to publish. `.github/workflows/release.yml` names the exact commit of the
+shared workflow that asc uses.
+
 1. A pull request enters the release queue only when an admin approves its current head commit. Passing checks alone
    never merge anything. An admin approves a pull request in one of three ways:
    - an approving review on GitHub;
    - the label `release`, for a pull request the admin opened, because GitHub does not let the author of a pull
-     request approve it;
-   - Actions, Release queue, Run workflow, or this command:
+     request approve it, or for one from a fork;
+   - Actions, Release, Run workflow, or this command:
 
      ```sh
-     gh workflow run release-queue.yml -f pull_request=<number>
+     gh workflow run release.yml -f pull_request=<number>
      ```
 
    A push after the approval needs a new approval. Pull requests are merged one at a time, in the order they were
@@ -205,27 +210,26 @@ gh attestation verify asc-<version>.tgz --repo BlueRival/asc
 2. Lint and the type check run on the latest LTS version of Node.js. The tests run on each supported version, on Linux
    x64. So does a real run: the package is built and packed once, on the latest LTS version, as it is published. That
    one package is then installed and run on each supported version. No other system or processor is tested, because
-   asc uses no part of Node.js whose behavior depends on them; the top of `ci.yml` gives the reasons. Every check that
-   a pull request runs has to pass before the merge: lint, the type check, the tests, the real runs, CodeQL,
-   SonarQube Cloud, the dependency review and npm audit. Before the package is published, the release packs it from
-   the tag. When the tag has the same code as the commit whose checks passed, and the package is the same, byte for
-   byte, as the one those real runs installed, that package is published. Otherwise the real runs are repeated with
-   the package built from the tag. The last job of CI writes into the summary of the run how long the run took,
-   against `testTimeMinutes` in `.github/metrics.json`. Over the limit is a warning, not a failure.
-3. The queue marks that commit with the check `Version`, waits until the required checks pass, and the release bot
-   merges the pull request. Only then does the next pull request get its turn. Two rule sets guard `main`. The rule
-   set `main` requires every check, `Version` among them, which only the queue sets, so nothing reaches `main` outside
-   the queue. The rule set `main review` requires a review from a code owner (`.github/CODEOWNERS`); the release bot
-   may skip that one rule, on a pull request only, because the admin's approval let the pull request into the queue. A
-   failed check, or a push to the branch, ends the turn; the pull request needs a new approval. The queue runs its own
-   code from `main` only, never code from the pull request. The queue cannot push to a fork, so for a pull request
-   from a fork it pushes the approved commit, with its version commit, to a branch of this repository named `fork/`
-   and the number of the pull request, merges a pull request from that branch, and closes the fork's pull request with
-   a link to it.
+   neither can change whether asc works: `src` imports no file system, process, path, network or native code, and uses
+   only JavaScript and the timers of Node.js. Every check has to pass before the merge: lint, the type check, the
+   tests, the real runs, CodeQL, SonarQube Cloud, Socket, the dependency review and npm audit. When the service of
+   SonarQube Cloud or Socket is down, the queue merges without its result, and opens an issue to read it later.
+3. The queue marks that commit with the checks `Version` and `Outside checks`, which only the queue sets, waits until
+   the required checks pass, and the release bot merges the pull request. Only then does the next pull request get its
+   turn. Two rule sets guard `main`, and `main_v<major>`, the branch of an older major version. The rule set `main`
+   requires every check, so nothing reaches those branches outside the queue. The rule set `main review` requires a
+   review from a code owner (`.github/CODEOWNERS`); the release bot may skip that one rule, on a pull request only,
+   because the admin's approval let the pull request into the queue. A failed check, or a push to the branch, ends the
+   turn; the pull request needs a new approval. The queue never runs code from the pull request. It cannot push to a
+   fork, so for a pull request from a fork it pushes the approved commit, with its version commit, to a branch of this
+   repository named `fork/` and the number of the pull request, merges a pull request from that branch, and closes the
+   fork's pull request with a link to it.
 4. Merging tags the commit with `v` and the version, and the tag publishes the package to npm and creates the GitHub
-   release. Releases run one at a time, in the order of their tags. When GitHub cancels a job of a release or of CI
-   because no runner took it, the Re-run workflow runs the failed jobs again, up to 3 attempts of the run in all. A
-   release that fails for any other reason is run again by hand: Actions, Release, Run workflow, or this command:
+   release. The release packs the package from the tag, and publishes it only when it is the same, byte for byte, as
+   the one the real runs installed. Releases run one at a time, in the order of their tags. A version of an older
+   major version gets the npm tag `latest-<major>`, and `latest` stays where it is. When GitHub cancels a job because
+   no runner took it, the failed jobs run again, up to 3 attempts in all. A release that fails for any other reason
+   opens an issue, and is run again by hand: Actions, Release, Run workflow, or this command:
 
    ```sh
    gh workflow run release.yml -f tag=v<version>

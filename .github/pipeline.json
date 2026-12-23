@@ -1,0 +1,43 @@
+{
+  "version": "package.json",
+  "setup": "npm ci",
+  "check": [
+    "npm run format:check",
+    "npm run lint",
+    "npm run typecheck",
+    "npm run typecheck:package"
+  ],
+  "test": {
+    "run": "npm test",
+    "on": [
+      {
+        "node": "26",
+        "run": "npm test && npm run build && npm run metrics"
+      },
+      { "node": "22.18.0" },
+      { "node": "22" },
+      { "node": "24.3.0" },
+      { "node": "24" }
+    ]
+  },
+  "coverage": "coverage/lcov.info",
+  "build": { "run": "npm pack", "files": "asc-*.tgz" },
+  "real": [
+    {
+      "name": "Real run",
+      "run": "sh test/real/run-package.sh asc-*.tgz",
+      "on": [
+        { "node": "22.18.0" },
+        { "node": "22" },
+        { "node": "24.0.0" },
+        { "node": "24" },
+        { "node": "26" }
+      ]
+    }
+  ],
+  "publish": ["npm", "github-release"],
+  "codeql": ["javascript-typescript"],
+  "outside": ["sonarcloud", "socket"],
+  "testTimeMinutes": 15,
+  "tell": ["website"]
+}

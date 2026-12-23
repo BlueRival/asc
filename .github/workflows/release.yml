@@ -1,293 +1,53 @@
 name: Release
 
-# A version tag publishes that version to npm and creates the GitHub release. npm trusts
-# this workflow file by name (trusted publishing), so no npm token is stored anywhere.
+# Everything from a pull request to a published version. The steps are in the shared workflow;
+# what is different in this project is in .github/pipeline.json.
 #
-# It can also be started by hand for a version tag that has no release yet, for example one
-# whose run failed while a higher version was published:
-#   gh workflow run release.yml -f tag=v4.1.12
+# By hand, for a pull request that should enter the release queue, or for a version tag that
+# has no release yet:
+#   gh workflow run release.yml -f pull_request=12
+#   gh workflow run release.yml -f tag=v1.2.3
 on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+  pull_request_review:
+    types: [submitted]
+  pull_request_target:
+    types: [labeled]
   push:
+    branches: [main, 'main_v[0-9]+']
     tags: ['v*']
+  schedule:
+    - cron: '17 6 * * 1'
   workflow_dispatch:
     inputs:
+      pull_request:
+        description: The number of a pull request for the release queue
+        type: string
       tag:
-        description: The version tag to release, for example v4.1.12
-        required: true
+        description: A version tag to release, for example v1.2.3
+        type: string
+      retry:
+        description: The id of a run whose failed jobs run again
         type: string
 
 permissions:
   contents: read
 
-# One release at a time, in the order the tags were made: each release waits in line until
-# the one before it has finished, and a release finishes only once npm shows its version.
-# So versions reach npm in order, and npm's latest tag only moves up.
-concurrency:
-  group: release
-  queue: max
-
 jobs:
-  # Only the merge commit of a pull request into main, or into main_v<major> for an older major
-  # line, is released. This holds even when a tag gets past the tag rule set, and for a tag
-  # given by hand. Every job that builds, publishes or deploys depends on it.
-  source:
-    name: Merged into main
-    runs-on: ubuntu-latest
+  oss:
+    name: OSS
+    # The most that a stage may have. Each job inside takes only what it needs.
     permissions:
-      contents: read
-      pull-requests: read # the pull request whose merge commit the tag names
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - run: npm ci
-      - name: The tag is the merge commit of a pull request into main
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          set -eu
-          commit="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
-          major="${TAG#v}"
-          major="${major%%.*}"
-          candidates='[]'
-          for base in main "main_v$major"; do
-            gh api "repos/$REPO/branches/$base" > /dev/null 2>&1 || continue
-            pulls="$(gh api "repos/$REPO/commits/$commit/pulls" \
-              --jq '[.[] | {number, base: .base.ref} + if .merge_commit_sha then {mergeCommit: .merge_commit_sha} else {} end]')"
-            status="$(gh api "repos/$REPO/compare/$base...$commit" --jq .status)"
-            candidates="$(printf '%s' "$candidates" | jq -c --arg base "$base" --arg status "$status" \
-              --argjson pulls "$pulls" '. + [{base: $base, status: $status, pulls: $pulls}]')"
-          done
-          COMMIT="$commit" CANDIDATES="$candidates" node .github/scripts/release-source.mts
-
-  # The rule set of main requires every check of CI on the commit it merges, and a merge of a
-  # branch that is up to date with main has the code of that commit. When the tag has the same
-  # code as a commit whose CI passed, and the package packed from the tag is the same, byte for
-  # byte, as the one those real runs installed, they are not repeated. Otherwise, for example
-  # for an old tag whose CI kept its package one day only, the real runs below run again.
-  tested:
-    name: Tested before the merge
-    needs: source
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read # the runs of CI and their packages
-      pull-requests: read # the pull request that the tag merged
-    outputs:
-      tested: ${{ steps.same.outputs.tested }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.tag }}
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - name: The same code and package as a commit whose CI passed
-        id: same
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -eu
-          tested() {
-            echo "tested=$1" >> "$GITHUB_OUTPUT"
-            echo "$2"
-            exit 0
-          }
-          sha="$(git rev-parse HEAD)"
-          head="$(gh api "repos/$REPO/commits/$sha/pulls" \
-            --jq ".[] | select(.merge_commit_sha == \"$sha\") | .head.sha" | head -n 1)"
-          [ -n "$head" ] || tested false "No pull request merged as $sha."
-          tree="$(gh api "repos/$REPO/git/commits/$sha" --jq .tree.sha)"
-          head_tree="$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)"
-          [ "$tree" = "$head_tree" ] || tested false "$sha does not have the code of $head."
-          # Filtered with jq: gh run list --status together with --commit finds no run.
-          run="$(gh run list --repo "$REPO" --workflow ci.yml --commit "$head" \
-            --json databaseId,conclusion --jq '[.[] | select(.conclusion == "success")][0].databaseId // empty')"
-          [ -n "$run" ] || tested false "CI did not pass on $head."
-          gh run download "$run" --repo "$REPO" --name package --dir "$RUNNER_TEMP/tested" ||
-            tested false "The package of CI run $run is gone."
-          npm ci
-          npm pack
-          ours="$(sha256sum asc-*.tgz | cut -d ' ' -f 1)"
-          theirs="$(sha256sum "$RUNNER_TEMP"/tested/asc-*.tgz | cut -d ' ' -f 1)"
-          [ "$ours" = "$theirs" ] || tested false "The package differs from the one of CI run $run."
-          tested true "CI run $run passed on $head, which has the same code, with the same package, $ours."
-      # The one package the real runs of CI installed and ran.
-      - if: steps.same.outputs.tested == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: package
-          path: asc-*.tgz
-          if-no-files-found: error
-          retention-days: 1
-
-  real:
-    name: Real run
-    needs: [source, tested]
-    # Also when the job above failed: then nothing says the code was tested.
-    if: ${{ !cancelled() && needs.source.result == 'success' && needs.tested.outputs.tested != 'true' }}
-    uses: ./.github/workflows/real.yml
-    with:
-      ref: ${{ inputs.tag }}
-
-  # npm refuses to publish a version below its latest tag without another tag. Such a
-  # version, released after a higher one, gets the tag previous, and latest stays. This runs
-  # on the commit of the workflow, so a tag made before the rule existed is decided by it too.
-  npm-tag:
-    name: Release order and npm tag
-    needs: source
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - run: npm ci
-      # GitHub does not guarantee the order of the line, so this checks it: the version below
-      # this one must be on npm already. It runs on the commit of the workflow, so the check
-      # also holds for a tag made before it existed.
-      - name: The version below is published
-        env:
-          TAG: ${{ inputs.tag || github.ref_name }}
-        # One command a line, so that a failing one fails the step.
-        run: |
-          TAGS="$(git ls-remote --tags --refs origin 'v*')"
-          PUBLISHED="$(npm view asc versions --json --prefer-online)"
-          export PUBLISHED
-          VERSION="${TAG#v}" TAGS="$(printf '%s\n' "$TAGS" | sed 's|.*refs/tags/||')" \
-            node .github/scripts/release-order.mts
-      - name: Decide the tag
-        id: tag
-        env:
-          TAG: ${{ inputs.tag || github.ref_name }}
-        # One command a line, so that a failing one fails the step.
-        run: |
-          latest="$(npm view asc@latest version --prefer-online)"
-          tag="$(VERSION="${TAG#v}" LATEST="$latest" node .github/scripts/publish-tag.mts)"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-
-  publish:
-    name: Publish to npm
-    needs: [source, tested, real, npm-tag]
-    # Once the real runs passed, or once CI passed them on the same code and package.
-    if: >-
-      !cancelled() && needs.source.result == 'success' && needs.npm-tag.result == 'success' &&
-      (needs.real.result == 'success' || needs.tested.outputs.tested == 'true')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # creates the GitHub release
-      id-token: write # proves to npm and to Sigstore which workflow is publishing
-      attestations: write # stores the build provenance of the package
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.tag }}
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          # The latest LTS version of Node.js.
-          node-version-file: .nvmrc
-          registry-url: https://registry.npmjs.org
-          package-manager-cache: false
-      - name: The tag is the package version
-        env:
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          version="v$(node -p "require('./package.json').version")"
-          if [ "$TAG" != "$version" ]; then
-            echo "::error::Tag $TAG does not match the package version $version."
-            exit 1
-          fi
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      # The one package the real runs installed and ran, packed from this commit.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: package
-      # Signs, with Sigstore, a statement of which workflow built the package from which
-      # commit (SLSA build provenance), and stores it with GitHub. Anyone can check it with
-      #   gh attestation verify asc-<version>.tgz --repo BlueRival/asc
-      - name: Build provenance
-        id: provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: asc-*.tgz
-      # The release gets the Sigstore bundle as it is, and the signed in-toto statement of
-      # the provenance on its own (the DSSE envelope of the bundle), as an .intoto.jsonl file.
-      - name: Provenance files for the release
-        env:
-          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
-        run: |
-          package="$(ls asc-*.tgz)"
-          cp "$BUNDLE" "$package.sigstore.json"
-          jq -ec 'select(.dsseEnvelope.payloadType == "application/vnd.in-toto+json") | .dsseEnvelope' \
-            "$BUNDLE" > "$package.intoto.jsonl"
-      - name: Publish that package
-        env:
-          NPM_TAG: ${{ needs.npm-tag.outputs.tag }}
-        run: npm publish --tag "$NPM_TAG" ./asc-*.tgz
-      # npm takes minutes before it shows a new version. The next release checks that this
-      # one is on npm, so this release ends only once npm shows it: up to 15 minutes, then it
-      # fails.
-      - name: npm shows the version
-        timeout-minutes: 15
-        run: |
-          version="$(node -p "require('./package.json').version")"
-          until npm view "asc@$version" version --prefer-online >/dev/null 2>&1; do
-            sleep 15
-          done
-          echo "npm shows asc@$version."
-      - name: GitHub release, with the package and its provenance
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.ref_name }}
-          LATEST: ${{ needs.npm-tag.outputs.tag == 'latest' }}
-        run: |
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            --latest="$LATEST" \
-            asc-*.tgz asc-*.tgz.sigstore.json asc-*.tgz.intoto.jsonl
-
-  # The release is on npm. Ask bluerival.com to deploy, so its pages show this version now and
-  # not at the next daily deploy. Only a signal is sent: the website reads site/ itself.
-  deploy-website:
-    name: Ask bluerival.com to deploy
-    needs: publish
-    # Only once publish succeeded. Without this condition the job is skipped whenever a job
-    # before publish was skipped, and the real runs are skipped in most releases.
-    if: ${{ !cancelled() && needs.publish.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    # The release is done. A signal that fails must not fail it: the daily deploy catches up.
-    continue-on-error: true
-    permissions: {}
-    steps:
-      - name: Get the release bot's token for the website only
-        id: bot
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: website
-          permission-contents: write
-      - name: Send the signal
-        env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
-          WEBSITE: ${{ github.repository_owner }}/website
-        run: gh api --method POST "repos/$WEBSITE/dispatches" -f event_type=deploy
+      contents: write
+      pull-requests: write
+      issues: write
+      statuses: write
+      checks: read
+      actions: write
+      id-token: write
+      attestations: write
+      security-events: write
+    uses: BlueRival/.github-oss/.github/workflows/oss.yml@dc066f4fa18d05c4acb94e7f0df4e7057bd7e2b1 # trial
+    secrets:
+      RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}

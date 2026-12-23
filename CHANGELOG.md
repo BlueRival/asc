@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.48 - 2026-12-23
+
+- Internal: releases run on a workflow that is shared with other projects.
+
 ## 3.0.47 - 2026-12-22
 
 - Internal: the metrics no longer report false lint findings.

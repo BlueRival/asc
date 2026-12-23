@@ -178,10 +178,10 @@ admin decides what merges into `main`, and the release bot does the merging.
   past a failing or missing check.
 
 Each GitHub release has the package exactly as npm has it, with its build provenance signed through Sigstore: which
-workflow built it, from which commit. To check that a package was built by the release workflow of this repository:
+workflow built it, from which commit. The shared workflow signs, so to check a package:
 
 ```sh
-gh attestation verify asc-<version>.tgz --repo BlueRival/asc
+gh attestation verify asc-<version>.tgz --repo BlueRival/asc --signer-repo BlueRival/.github-oss
 ```
 
 The steps are in the workflow that BlueRival's open-source projects share,

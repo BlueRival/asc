@@ -12,4 +12,4 @@
 - Never merge by hand. The release bot merges once every required check passes.
 - A release that failed: fix the cause, then `gh workflow run release.yml -f tag=v<version>`. Never make a new tag
   for the same version.
-- To check a published package: `gh attestation verify asc-<version>.tgz --repo BlueRival/asc`.
+- To check a published package: `gh attestation verify asc-<version>.tgz --repo BlueRival/asc --signer-repo BlueRival/.github-oss`.

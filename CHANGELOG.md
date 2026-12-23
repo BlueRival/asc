@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.51 - 2026-12-23
+
+- Fixed: The documented command to check a published package works again.
+
 ## 3.0.50 - 2026-12-23
 
 - Internal: a release no longer stops when GitHub does not list the pull request of its merge commit.

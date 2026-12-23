@@ -1,3 +1,7 @@
+## 3.0.49 - 2026-12-23
+
+- Internal: removed the release workflows and scripts that are now shared with other projects.
+
 ## 3.0.48 - 2026-12-23
 
 - Internal: releases run on a workflow that is shared with other projects.

@@ -1,3 +1,7 @@
+## 3.0.50 - 2026-12-23
+
+- Internal: a release no longer stops when GitHub does not list the pull request of its merge commit.
+
 ## 3.0.49 - 2026-12-23
 
 - Internal: removed the release workflows and scripts that are now shared with other projects.

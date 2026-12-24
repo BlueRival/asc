@@ -1,3 +1,7 @@
+## 3.0.52 - 2026-12-24
+
+- Internal: the property tests run on fast-check 5.0.1.
+
 ## 3.0.51 - 2026-12-23
 
 - Fixed: The documented command to check a published package works again.

@@ -1,21 +1,21 @@
 ## Overview {#points}
 
-### Asks once
+### One Lookup per Key
 
-When many callers want the same thing at the same time, asc loads it once and gives all of them the answer.
+When several callers request the same key at the same time, asc loads it once and returns the result to all of them.
 
-### Works in layers
+### Multiple Cache Layers
 
 You can put memory in front of Redis, Memcached or DynamoDB, and put your database behind them. You write the functions that read and write each one.
 
-### Fills itself
+### Automatic Backfill
 
-When asc finds the answer in a slow layer, it puts a copy in the faster layers in front of it.
+When asc finds a value in a slower layer, it copies the value into the faster layers in front of it.
 
-### Checks every answer
+### Response Validation
 
-You give asc a function that checks an answer. You write it by hand, or with Zod or a similar library. When a layer returns something else, asc asks the next layer and replaces the bad answer.
+You can give asc a validation function, written by hand or with Zod or a similar library. When a layer returns an invalid value, asc tries the next layer and overwrites the invalid value.
 
-### Needs nothing else
+### No Dependencies
 
-asc installs no other package.
+asc has no runtime dependencies.

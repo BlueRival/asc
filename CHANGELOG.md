@@ -1,5 +1,9 @@
 # Change log
 
+## 3.1.5 - 2026-12-24
+
+- Removed: the OpenSSF Best Practices badge from the README and the home page.
+
 ## 3.1.4 - 2026-12-24
 
 - Added: ASC has the silver badge of OpenSSF Best Practices, and `GOVERNANCE.md` says who takes over if the maintainer cannot go on.

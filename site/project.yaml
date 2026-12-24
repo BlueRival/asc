@@ -25,9 +25,6 @@ badges:
   - text: 'OpenSSF Scorecard'
     picture: https://api.scorecard.dev/projects/github.com/BlueRival/asc/badge
     href: https://scorecard.dev/viewer/?uri=github.com/BlueRival/asc
-  - text: 'OpenSSF Best Practices'
-    picture: https://www.bestpractices.dev/projects/18491/badge
-    href: https://www.bestpractices.dev/projects/18491
   - text: 'Socket Badge'
     picture: https://badge.socket.dev/npm/package/asc
     href: https://badge.socket.dev/npm/package/asc

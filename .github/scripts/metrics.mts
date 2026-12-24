@@ -5,8 +5,8 @@
 //   npm run metrics -- --write   also move the bar of each metric that did better
 //
 // Run `npm test` first: it writes the coverage and the count of the tests into coverage/.
-// npm pack measures the size of the package. The other metrics come from services: npm audit, the OpenSSF Scorecard, the OpenSSF Best
-// Practices badge, GitHub and npm. A service that does not answer leaves its metric
+// npm pack measures the size of the package. The other metrics come from services: npm audit,
+// the OpenSSF Scorecard, GitHub and npm. A service that does not answer leaves its metric
 // unmeasured, which warns. GitHub is asked through gh, which needs GH_TOKEN in a workflow.
 //
 // Run `npm run lint` first too: the lint reads the types of the built package.
@@ -18,7 +18,6 @@ import { z } from 'zod';
 import {
   compare,
   describeFinding,
-  LEVELS,
   levelOf,
   type Measured,
   median,
@@ -28,7 +27,6 @@ import {
   sizeCeiling,
   testsPerStatement,
   testsUnder,
-  type Values,
 } from './metrics-rules.mts';
 import { parseWith, type Unchecked } from './parse.mts';
 
@@ -61,9 +59,6 @@ const barsSchema = z.strictObject({
   lintFindings: count,
   vulnerabilities: count,
   scorecard: z.number().min(0).max(10),
-  bestPracticesLevel: z.enum(LEVELS),
-  // The number of the project on bestpractices.dev, or null before it has one.
-  bestPracticesProject: z.number().int().min(1).nullable(),
   releaseMinutes: z.number().min(0).max(100_000),
   // The size of the package, its ceiling, and the packages the ceiling comes from (L7 of the
   // open-source standard).
@@ -227,25 +222,6 @@ async function scorecard(repo: string): Promise<number> {
     .score;
 }
 
-async function bestPracticesLevel(project: number | null): Promise<number> {
-  if (project === null) {
-    return LEVELS.indexOf('none');
-  }
-  const answer = parseWith(
-    z.record(z.string().max(200), z.json()),
-    await getJson(
-      `https://www.bestpractices.dev/projects/${String(project)}.json`,
-    ),
-    'bestpractices.dev answered in an unknown form',
-  );
-  const level = parseWith(
-    z.enum(LEVELS),
-    answer['badge_level'],
-    'bestpractices.dev gave an unknown badge level',
-  );
-  return LEVELS.indexOf(level);
-}
-
 // When a run of the release workflow had sent the package to npm.
 async function sentToNpm(repo: string, run: number): Promise<string> {
   const steps = `.jobs[].steps[] | select(.name == "${PUBLISH_STEP}") | .completed_at`;
@@ -313,41 +289,28 @@ async function measureCodeThenPack() {
 }
 
 // The metrics that services give. One that does not answer is left out.
-async function measureServices(bars: Bars): Promise<Measured> {
+async function measureServices(): Promise<Measured> {
   const project = readWith(packageSchema, 'package.json');
   const repo = project.repository.url.slice(
     'git+https://github.com/'.length,
     -'.git'.length,
   );
-  const [score, level, minutes] = await Promise.all([
+  const [score, minutes] = await Promise.all([
     ask('scorecard', async () => await scorecard(repo)),
-    ask(
-      'bestPracticesLevel',
-      async () => await bestPracticesLevel(bars.bestPracticesProject),
-    ),
     ask('releaseMinutes', async () => await releaseMinutes(repo)),
   ]);
   return {
     scorecard: score,
-    bestPracticesLevel: level,
     releaseMinutes: minutes,
   };
 }
 
-// The bars as numbers: the level of the badge by its place in LEVELS.
-const values = (bars: Bars): Values => ({
-  ...bars,
-  bestPracticesLevel: LEVELS.indexOf(bars.bestPracticesLevel),
-});
-
 // The file after --write: each bar that did better moved, and the size and its ceiling
 // recorded.
 function written(bars: Bars, measured: Measured, bytes: number): Bars {
-  const next = raised(values(bars), measured);
   return {
     ...bars,
-    ...next,
-    bestPracticesLevel: LEVELS[next.bestPracticesLevel] ?? 'none',
+    ...raised(bars, measured),
     size: {
       ...bars.size,
       bytes,
@@ -360,10 +323,10 @@ async function main(): Promise<void> {
   const bars = readWith(barsSchema, BARS_FILE);
   const [{ code, bytes }, services] = await Promise.all([
     measureCodeThenPack(),
-    measureServices(bars),
+    measureServices(),
   ]);
   const measured = { ...measureTests(), ...code, ...services };
-  const findings = compare(values(bars), measured);
+  const findings = compare(bars, measured);
   for (const finding of findings) {
     console.log(`::${levelOf(finding)}::${describeFinding(finding)}`);
   }

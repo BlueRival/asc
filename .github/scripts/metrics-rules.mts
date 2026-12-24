@@ -20,7 +20,6 @@ export const NAMES = [
   'lintFindings',
   'vulnerabilities',
   'scorecard',
-  'bestPracticesLevel',
   'releaseMinutes',
 ] as const;
 
@@ -41,7 +40,6 @@ export const METRICS: Readonly<Record<MetricName, Rule>> = {
   lintFindings: { better: 'lower', worse: 'fails' },
   vulnerabilities: { better: 'lower', worse: 'fails' },
   scorecard: { better: 'higher', worse: 'fails' },
-  bestPracticesLevel: { better: 'higher', worse: 'fails' },
   releaseMinutes: { better: 'lower', worse: 'warns' },
 };
 
@@ -52,17 +50,6 @@ export type Values = Readonly<Record<MetricName, number>>;
 export type Measured = Readonly<
   Partial<Record<MetricName, number | undefined>>
 >;
-
-/** The levels of the OpenSSF Best Practices badge, from the lowest. */
-export const LEVELS = [
-  'none',
-  'in_progress',
-  'passing',
-  'silver',
-  'gold',
-] as const;
-
-export type Level = (typeof LEVELS)[number];
 
 export interface Finding {
   readonly name: MetricName;

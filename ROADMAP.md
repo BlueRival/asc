@@ -9,7 +9,7 @@ the work.
 - Support every Node.js line the Node.js project still maintains, from one code base: add a line when it is
   released, drop it when it reaches its end of life.
 - Keep the guarantees of version 3: a get returns a value that passed `validate`, and only the origin can fail a get.
-- Keep coverage at 100% and the OpenSSF scores at their current levels or higher.
+- Keep coverage at 100% and the OpenSSF Scorecard score at its current level or higher.
 
 ## Will not do
 

@@ -121,7 +121,9 @@ The size of the package does not ratchet. `size` holds its unpacked size as the 
 packages that do the same job, each with its size on npm and why it compares, and a ceiling of 125% of their median
 size. The package may grow freely below the ceiling; CI fails above it. The write records the new size. The
 comparable packages are chosen again at each major version, and when asc adds a feature they lack.
-`testTimeMinutes` is the limit of the test time, which CI measures itself: see [Releases](#releases).
+
+The limit of the test time is not in that file: it is `testTimeMinutes` in `.github/pipeline.json`, and CI measures the
+time itself.
 
 ### The home page
 

@@ -1,3 +1,7 @@
+## 3.1.6 - 2026-12-24
+
+- Changed: clearer wording on the home page and in the README.
+
 ## 3.1.5 - 2026-12-24
 
 - Removed: the OpenSSF Best Practices badge from the README and the home page.

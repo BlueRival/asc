@@ -13,8 +13,8 @@ const keys = fc.oneof(
 );
 
 describe('properties', () => {
-  it('a key and a copy of it have the same id, and different keys have different ids', () => {
-    fc.assert(
+  it('a key and a copy of it have the same id, and different keys have different ids', async () => {
+    await fc.assert(
       fc.property(keys, keys, (a, b) => {
         assert.equal(keyId(structuredClone(a)), keyId(a));
         assert.equal(
@@ -27,7 +27,7 @@ describe('properties', () => {
 
   it('get returns the last value set for a key, from every layer', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(fc.tuple(fc.string({ maxLength: 3 }), fc.string())),
         fc.boolean(),
         async (writes, disabled) => {

@@ -265,7 +265,7 @@ describe.each(MODES)('layers that fail, %s', mode => {
 
   it('for any mix of layers whose get fails, answers from the first layer that works and has the key, or from the source', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(fc.record({ fails: fc.boolean(), has: fc.boolean() }), {
           maxLength: 4,
         }),

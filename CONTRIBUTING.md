@@ -1,6 +1,7 @@
 # Contributing to asc
 
 Thank you for helping. Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
+[GOVERNANCE.md](GOVERNANCE.md) says who decides what, and [ROADMAP.md](ROADMAP.md) what asc intends to do.
 
 - To report a bug or ask for a feature, open an issue and pick its form.
 - To report a vulnerability, never open an issue: follow [SECURITY.md](SECURITY.md).
@@ -33,6 +34,8 @@ versions Node.js still supports, and on the oldest version of each that the deve
 24.3.0. The real runs test the package on 22.18.0 and 24.0.0, the oldest versions it supports.
 
 ### The code
+
+[docs/architecture.md](docs/architecture.md) says what each part of `src` does and how a call moves through them.
 
 - The source is TypeScript, in `src`. The build compiles it into `dist`, which is what the package publishes. `dist`
   is not in git.
@@ -161,6 +164,12 @@ would refuse fails before it is released. When the format changes, change the ru
 
 A pull request from Dependabot needs no scope line and no change log. It counts as a revision, and its one change log
 item is `Internal:` and its title. Like every pull request, it waits for an admin's approval.
+
+### Your right to contribute
+
+By opening a pull request you certify the Developer Certificate of Origin 1.1 (https://developercertificate.org)
+for every commit in it: you wrote the change, or have the right to submit it under the MIT license of ASC. You
+may add a `Signed-off-by:` line to each commit to say so explicitly; the certificate applies either way.
 
 ## Releases
 

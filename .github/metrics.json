@@ -7,7 +7,7 @@
   "lintFindings": 0,
   "vulnerabilities": 0,
   "scorecard": 9.7,
-  "bestPracticesLevel": "passing",
+  "bestPracticesLevel": "silver",
   "bestPracticesProject": 18491,
   "releaseMinutes": 1.8,
   "size": {

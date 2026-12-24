@@ -7,9 +7,7 @@
 [![Quality Gate Status](https://sonarqube.us/api/project_badges/measure?project=BlueRival_asc&metric=alert_status)](https://sonarqube.us/summary/new_code?id=BlueRival_asc)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/BlueRival/asc/badge)](https://scorecard.dev/viewer/?uri=github.com/BlueRival/asc)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18491/badge)](https://www.bestpractices.dev/projects/18491)
-[![npm](https://img.shields.io/npm/v/asc)](https://www.npmjs.com/package/asc)
 [![Socket Badge](https://badge.socket.dev/npm/package/asc)](https://badge.socket.dev/npm/package/asc)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/BlueRival/asc/blob/main/LICENSE)
 
 **A layered cache in front of any slow source: one lookup for many callers, and every layer kept in step with the
 source.**

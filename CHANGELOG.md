@@ -1,5 +1,9 @@
 # Change log
 
+## 3.1.1 - 2026-12-24
+
+- Changed: the README and the home page no longer show the npm version badge and the license badge.
+
 ## 3.1.0 - 2026-12-24
 
 - Added: `memory.maxBytes` limits the memory that the values in memory take. Over it, the values used the longest time ago are removed.

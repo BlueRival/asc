@@ -17,7 +17,11 @@ describe('parseConfig', () => {
     const layer = { get };
     const settings = parseConfig({ layers: [layer], get });
 
-    assert.deepEqual(settings.memory, { disabled: false, ttl: 1000 });
+    assert.deepEqual(settings.memory, {
+      disabled: false,
+      ttl: 1000,
+      maxBytes: Number.POSITIVE_INFINITY,
+    });
     assert.equal(settings.layers.length, 2);
     assert.equal(settings.layers[0], layer);
     assert.equal(await settings.layers[1]?.get('k'), 'value');
@@ -76,8 +80,9 @@ describe('parseConfig', () => {
 
   it('takes memory settings as given', () => {
     assert.deepEqual(
-      parseConfig({ memory: { disabled: true, ttl: 1.5 }, get }).memory,
-      { disabled: true, ttl: 1.5 },
+      parseConfig({ memory: { disabled: true, ttl: 1.5, maxBytes: 1 }, get })
+        .memory,
+      { disabled: true, ttl: 1.5, maxBytes: 1 },
     );
   });
 
@@ -90,6 +95,17 @@ describe('parseConfig', () => {
     ['Infinity', Number.POSITIVE_INFINITY],
   ])('refuses a ttl that is %s', (_name, ttl) => {
     assert.throws(() => parseConfig({ memory: { ttl }, get }), /memory\.ttl/u);
+  });
+
+  it.each([
+    ['0', 0],
+    ['Infinity', Number.POSITIVE_INFINITY],
+    ['not a number', '50 MB'],
+  ])('refuses a maxBytes that is %s', (_name, maxBytes) => {
+    assert.throws(
+      () => parseConfig({ memory: { maxBytes }, get }),
+      /memory\.maxBytes: expected a number from 1 to 9007199254740991/u,
+    );
   });
 
   it.each([

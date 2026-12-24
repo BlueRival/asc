@@ -64,6 +64,11 @@ export const typo = new ASC({
   memory: { tll: 5 }, // does not compile: tll is not a key of memory
 });
 
+export const textLimit = new ASC({
+  get: source,
+  memory: { maxBytes: '50 MB' }, // does not compile: maxBytes is a number
+});
+
 export const noGet = new ASC({ layers: [{ set: source }] }); // does not compile: a layer needs get
 
 export const notPromise = new ASC({

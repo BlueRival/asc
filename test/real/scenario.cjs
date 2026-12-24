@@ -174,6 +174,28 @@ async function expiry(ASC) {
   assert.deepEqual(asked, ['t', 't']);
 }
 
+// With a limit, a set removes the value used the longest time ago, from memory only.
+async function memoryLimit(ASC) {
+  const asked = [];
+  const asc = new ASC({
+    validate: text,
+    // Room for two of the values below, and not for three.
+    memory: { ttl: 3_600_000, maxBytes: 25_000 },
+    get: source(asked),
+  });
+  const large = 'x'.repeat(10_000);
+
+  await asc.set('a', large);
+  await asc.set('b', large);
+  await asc.get('a');
+  await asc.set('c', large);
+
+  assert.equal(await asc.get('a'), large);
+  assert.equal(await asc.get('c'), large);
+  assert.deepEqual(asked, []);
+  assert.equal(await asc.get('b'), 'b from the source');
+}
+
 async function scenario(ASC) {
   await getSetClear(ASC);
   await asyncValidate(ASC);
@@ -181,6 +203,7 @@ async function scenario(ASC) {
   await failures(ASC);
   refusedConfigs(ASC);
   await expiry(ASC);
+  await memoryLimit(ASC);
 }
 
 module.exports = { scenario, text };

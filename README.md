@@ -128,9 +128,11 @@ Creates a cache. Throws when the config is not valid, with an error that lists e
 
 - `validate`, optional: a function that takes a value and returns it as asc is to keep it, or throws. It returns at
   once, never a promise. Without it, asc checks no value. See [Values and validate](#values-and-validate).
-- `memory`, optional: an object with two optional keys.
+- `memory`, optional: an object with three optional keys.
   - `disabled`: true for no memory layer. Default false.
   - `ttl`: how long a value stays in memory, in milliseconds, from 1 to 2147483647. Default 1000.
+  - `maxBytes`: about how many bytes the values in memory may take. Default: no limit. See
+    [A limit on memory](#a-limit-on-memory).
 - `layers`: the layers, from the fastest to the slowest. Required unless `get` is given.
 - `get`: the source of the values, the same as a layer with only `get`, after the other layers. Required unless
   `layers` has at least one layer.
@@ -262,6 +264,26 @@ checked like any other.
 
 To type a config before you pass it, use `ValidatedConfig` for a config with `validate` and `TrustedConfig` for a
 config without. `Config` is either of the two.
+
+### A limit on memory
+
+```ts
+const pages = new ASC({
+  memory: { ttl: 60_000, maxBytes: 50_000_000 },
+  get: async (path: string) => await database.findPage(path),
+});
+```
+
+Without `maxBytes`, a value leaves memory only when its `ttl` ends or it is cleared. With it, a set that takes the
+values over the limit removes the ones used the longest time ago, until the rest fit. A get counts as a use. Nothing
+else removes a value early: no timer checks the memory.
+
+- The size of a value is the length of what `serialize()` of `node:v8` makes of it, plus its key and 400 bytes for the
+  entry. The real memory is more for values made of many small parts. With a limit of 20 MB, measured on Node.js 26,
+  texts of 1 kB took 21 MB, small objects 28 MB, and lists of 20 objects 51 MB.
+- A value larger than the limit is not kept in memory, and neither is one that `serialize()` refuses, such as an
+  object with a function in it. The other layers still get it.
+- The limit is for one `ASC`. Two of them have a limit each.
 
 ### Errors
 

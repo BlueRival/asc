@@ -3,7 +3,7 @@
   "branchCoverage": 100,
   "functionCoverage": 100,
   "lineCoverage": 100,
-  "testsPerStatement": 1.05,
+  "testsPerStatement": 0.96,
   "lintFindings": 0,
   "vulnerabilities": 0,
   "scorecard": 9.7,
@@ -11,7 +11,7 @@
   "bestPracticesProject": 18491,
   "releaseMinutes": 1.8,
   "size": {
-    "bytes": 43494,
+    "bytes": 47843,
     "ceiling": 291473,
     "comparables": [
       {

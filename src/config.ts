@@ -17,7 +17,7 @@ const LAYER =
 // The names of the settings. A config with any other name is refused: it is most often a
 // typing error.
 const SETTINGS = ['validate', 'memory', 'layers', 'get'];
-const MEMORY_SETTINGS = ['disabled', 'ttl'];
+const MEMORY_SETTINGS = ['disabled', 'ttl', 'maxBytes'];
 
 /**
  * One cache layer: where values are looked up and, when it has set and clear, kept. get
@@ -35,6 +35,11 @@ export interface MemoryConfig {
   readonly disabled?: boolean;
   /** How long a value is kept, in milliseconds. Default 1000. */
   readonly ttl?: number;
+  /**
+   * About how many bytes the values may take. A set that takes them over it drops the values
+   * used the longest time ago. Default: no limit.
+   */
+  readonly maxBytes?: number;
 }
 
 // What a validate may return, said where the compiler shows it: a value, never a promise and
@@ -88,7 +93,12 @@ export type Config<K, V> = TrustedConfig<K, V> | ValidatedConfig<K, V>;
 export interface Settings<K, V> {
   /** The value of a set as ASC keeps it: what validate returns, or the value itself. */
   readonly check: (value: V) => V;
-  readonly memory: { readonly disabled: boolean; readonly ttl: number };
+  readonly memory: {
+    readonly disabled: boolean;
+    readonly ttl: number;
+    /** Infinity: no limit. */
+    readonly maxBytes: number;
+  };
   /** With validate, the get of each layer returns only a value that validate returned. */
   readonly layers: readonly CacheLayer<K, V>[];
   /** True when the last of the layers is the get of the config: the origin of the values. */
@@ -124,6 +134,12 @@ function isTtl(value: Unchecked): boolean {
   return typeof value === 'number' && value >= 1 && value <= MAX_TIMEOUT_MS;
 }
 
+function isMaxBytes(value: Unchecked): boolean {
+  return (
+    typeof value === 'number' && value >= 1 && value <= Number.MAX_SAFE_INTEGER
+  );
+}
+
 // One line when the check fails: where the problem is, then what is wrong.
 function unless(passes: boolean, problem: string): readonly string[] {
   return passes ? [] : [problem];
@@ -145,7 +161,7 @@ function memoryProblems(memory: Unchecked): readonly string[] {
   if (!isObject(memory)) {
     return ['memory: expected an object'];
   }
-  const { disabled, ttl } = memory;
+  const { disabled, ttl, maxBytes } = memory;
   return [
     ...unless(
       disabled === undefined || typeof disabled === 'boolean',
@@ -154,6 +170,10 @@ function memoryProblems(memory: Unchecked): readonly string[] {
     ...unless(
       ttl === undefined || isTtl(ttl),
       `memory.ttl: expected a number from 1 to ${String(MAX_TIMEOUT_MS)}`,
+    ),
+    ...unless(
+      maxBytes === undefined || isMaxBytes(maxBytes),
+      `memory.maxBytes: expected a number from 1 to ${String(Number.MAX_SAFE_INTEGER)}`,
     ),
     ...strangers(memory, MEMORY_SETTINGS).map(problem => `memory.${problem}`),
   ];
@@ -193,8 +213,9 @@ function isConfig<K, V>(config: Unchecked): config is Config<K, V> {
 function memoryOf({
   disabled = false,
   ttl = DEFAULT_TTL_MS,
+  maxBytes = Number.POSITIVE_INFINITY,
 }: MemoryConfig = {}): Settings<never, never>['memory'] {
-  return { disabled, ttl };
+  return { disabled, ttl, maxBytes };
 }
 
 // A layer whose get resolves to a value that nothing has checked yet.

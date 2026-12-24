@@ -1,5 +1,9 @@
 # Change log
 
+## 3.1.0 - 2026-12-24
+
+- Added: `memory.maxBytes` limits the memory that the values in memory take. Over it, the values used the longest time ago are removed.
+
 ## 3.0.53 - 2026-12-24
 
 - Internal: the contributor guide names the right file for the test time limit.

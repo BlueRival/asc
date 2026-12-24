@@ -55,10 +55,10 @@ export class ASC<K, V> {
   constructor(config: ValidatedConfig<K, V>, timers?: Timers);
   constructor(config: Config<K, V>, timers: Timers = nodeTimers) {
     const settings = parseConfig<K, V>(config);
-    const { disabled, ttl } = settings.memory;
+    const { disabled, ttl, maxBytes } = settings.memory;
     // The memory layer holds only values that came through #check or a layer of the
     // settings, so what it returns is not checked again.
-    const memory = new Memory<K, V>(ttl, timers);
+    const memory = new Memory<K, V>(ttl, timers, maxBytes);
     this.#check = settings.check;
     this.#layers = disabled ? settings.layers : [memory, ...settings.layers];
     this.#origin = settings.origin ? settings.layers.at(-1) : undefined;

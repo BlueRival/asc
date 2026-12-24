@@ -213,7 +213,7 @@ shared workflow that asc uses.
    x64. So does a real run: the package is built and packed once, on the latest LTS version, as it is published. That
    one package is then installed and run on each supported version. No other system or processor is tested, because
    neither can change whether asc works: `src` imports no file system, process, path, network or native code, and uses
-   only JavaScript and the timers of Node.js. Every check has to pass before the merge: lint, the type check, the
+   only JavaScript, the timers of Node.js, and `inspect()` and `serialize()` of Node.js on values in memory. Every check has to pass before the merge: lint, the type check, the
    tests, the real runs, CodeQL, SonarQube Cloud, Socket, the dependency review and npm audit. When the service of
    SonarQube Cloud or Socket is down, the queue merges without its result, and opens an issue to read it later.
 3. The queue marks that commit with the checks `Version` and `Outside checks`, which only the queue sets, waits until

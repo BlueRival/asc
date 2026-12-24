@@ -111,8 +111,8 @@ npm run metrics
 ```
 
 It measures each metric and compares it with its bar: the coverage of `src`, the tests in `test/unit` for each
-statement of `src` (fewer is better), lint findings, known vulnerabilities, the OpenSSF Scorecard score, the level of
-the OpenSSF Best Practices badge, and `releaseMinutes`: the minutes from a merge until the release has sent the
+statement of `src` (fewer is better), lint findings, known vulnerabilities, the OpenSSF Scorecard score, and
+`releaseMinutes`: the minutes from a merge until the release has sent the
 package to npm, as the median of the last five releases. The time npm takes to show it is not counted. CI fails when a
 metric got worse, except `releaseMinutes` and a metric whose service did not answer, which only warn. When a metric does better, this moves its bar; commit the file with your change:
 

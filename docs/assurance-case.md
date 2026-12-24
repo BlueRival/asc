@@ -71,4 +71,4 @@ layers and origin.
   100% of statements, branches, functions and lines, checked on every pull request.
 - Static analysis: CodeQL for TypeScript and the workflows, SonarQube Cloud, oxlint with type-aware rules and
   zero warnings, and the type check.
-- Scores: OpenSSF Scorecard and the OpenSSF Best Practices badge, linked from the README.
+- Score: OpenSSF Scorecard, linked from the README.

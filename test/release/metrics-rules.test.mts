@@ -23,7 +23,6 @@ const bars: Values = {
   lintFindings: 0,
   vulnerabilities: 0,
   scorecard: 8.7,
-  bestPracticesLevel: 0,
   releaseMinutes: 3,
 };
 

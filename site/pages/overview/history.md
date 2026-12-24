@@ -1,3 +1,7 @@
+## 3.1.7 - 2026-12-24
+
+- Internal: `CODEOWNERS` names the team that reviews every change by its new name.
+
 ## 3.1.6 - 2026-12-24
 
 - Changed: clearer wording on the home page and in the README.

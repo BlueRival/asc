@@ -17,8 +17,7 @@ ASC and of Node.js, what goes wrong, and, if you can, the steps to reproduce it.
 
 ## What ASC protects, and what it does not
 
-ASC checks every value from a cache layer with the `validate` of the config, when the config has one, and never
-returns or caches a value it refused. A layer that throws counts as a miss. ASC has no network, file or process
+When the config has `validate`, ASC validates every value from a cache layer and never returns or caches an invalid one. A layer that throws counts as a miss. ASC has no network, file or process
 access of its own.
 
 ASC does not protect you from:

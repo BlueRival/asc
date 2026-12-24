@@ -1,6 +1,6 @@
-## A checked answer {#checked}
+## Validated Response {#validated}
 
-A store holds a price that is not a number. asc refuses it, loads the price from the source, and puts that price in the store.
+The cache layer holds an invalid price: text instead of a number. asc rejects it, loads the price from the source, and overwrites the invalid entry.
 
 ```javascript Example of asc with validate
 import ASC from 'asc';

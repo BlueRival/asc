@@ -1,5 +1,9 @@
 # Change log
 
+## 3.0.53 - 2026-12-24
+
+- Internal: the contributor guide names the right file for the test time limit.
+
 ## 3.0.52 - 2026-12-24
 
 - Internal: the property tests run on fast-check 5.0.1.

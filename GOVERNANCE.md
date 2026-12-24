@@ -1,7 +1,6 @@
 # Governance
 
-ASC is an open-source project of BlueRival, under the MIT license. This page says who decides what, and how the
-project goes on if a person leaves.
+ASC is an open-source project of BlueRival, under the MIT license. This page says who decides what.
 
 ## Roles
 
@@ -22,10 +21,3 @@ project goes on if a person leaves.
 - Direction is written in `ROADMAP.md`. Disagreements are discussed in the issue or pull request, and the
   maintainers decide.
 - A vulnerability report follows `SECURITY.md`.
-
-## Continuity
-
-If the maintainer cannot go on, a named successor takes over. Sealed written instructions, kept outside GitHub, give that
-person what they need to act as an owner of the BlueRival organization on GitHub and on npm. With them the successor can
-manage issues, accept changes and publish releases within a week. The name of the successor and the place of the
-instructions are not public.

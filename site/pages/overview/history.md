@@ -1,3 +1,7 @@
+## 3.1.2 - 2026-12-24
+
+- Added: documents on governance, the roadmap, the architecture and the security of asc, and how to verify a release.
+
 ## 3.1.1 - 2026-12-24
 
 - Changed: the README and the home page no longer show the npm version badge and the license badge.

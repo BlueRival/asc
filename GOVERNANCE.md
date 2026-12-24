@@ -4,7 +4,7 @@ ASC is an open-source project of BlueRival, under the MIT license. This page say
 
 ## Roles
 
-- **Maintainers** are the members of the GitHub team `BlueRival/owners`, the admins of the BlueRival organization.
+- **Maintainers** are the members of the GitHub team `BlueRival/maintainers`, the admins of the BlueRival organization.
   They set the direction of ASC, review and approve pull requests, decide on security reports, and own the `asc`
   package on npm through the `bluerival` npm organization. Today the team has one member, @hildoer.
 - **Contributors** are anyone who opens an issue, a pull request, or a review. Anyone may; `CONTRIBUTING.md` says

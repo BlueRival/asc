@@ -179,7 +179,7 @@ Every change reaches `main` through a pull request, and every merged pull reques
 Who may merge: anyone may clone or fork this repository, open a pull request, and review one. Only an organization
 admin decides what merges into `main`, and the release bot does the merging.
 
-- A pull request from anyone outside the `owners` team merges only after an admin approves its current head commit,
+- A pull request from anyone outside the `maintainers` team merges only after an admin approves its current head commit,
   in person. An agent may review it and comment; it never approves it.
 - GitHub does not let an author approve their own pull request. An admin puts their own pull request in the release
   queue with the label `release`, or by running the queue by hand.

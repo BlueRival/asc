@@ -24,7 +24,4 @@ ASC is an open-source project of BlueRival, under the MIT license. This page say
 
 ## Continuity
 
-If the maintainer cannot go on, a named successor takes over. Sealed written instructions, kept outside GitHub, give that
-person what they need to act as an owner of the BlueRival organization on GitHub and on npm. With them the successor can
-manage issues, accept changes and publish releases within a week. The name of the successor and the place of the
-instructions are not public.
+If the maintainer cannot go on, a named backup person takes over. That person already has the instructions and the access to act as an owner of the BlueRival organization on GitHub and of the package on npm, and can manage issues, accept changes and publish releases within a week. The name of the backup person is not public.

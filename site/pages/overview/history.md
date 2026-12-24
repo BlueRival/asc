@@ -1,3 +1,7 @@
+## 3.1.3 - 2026-12-24
+
+- Changed: a GitHub release lists the change log entries of its version.
+
 ## 3.1.2 - 2026-12-24
 
 - Added: documents on governance, the roadmap, the architecture and the security of asc, and how to verify a release.

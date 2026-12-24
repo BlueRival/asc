@@ -1,6 +1,6 @@
 # Governance
 
-ASC is an open-source project of BlueRival, under the MIT license. This page says who decides what.
+ASC is an open-source project of BlueRival, under the MIT license. This page says who decides what, and how the project goes on if a person leaves.
 
 ## Roles
 
@@ -21,3 +21,7 @@ ASC is an open-source project of BlueRival, under the MIT license. This page say
 - Direction is written in `ROADMAP.md`. Disagreements are discussed in the issue or pull request, and the
   maintainers decide.
 - A vulnerability report follows `SECURITY.md`.
+
+## Continuity
+
+If the maintainer cannot go on, a named backup person takes over. That person already has the instructions and the access to act as an owner of the BlueRival organization on GitHub and of the package on npm, and can manage issues, accept changes and publish releases within a week. The name of the backup person is not public.

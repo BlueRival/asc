@@ -1,3 +1,7 @@
+## 3.1.4 - 2026-12-24
+
+- Added: ASC has the silver badge of OpenSSF Best Practices, and `GOVERNANCE.md` says who takes over if the maintainer cannot go on.
+
 ## 3.1.3 - 2026-12-24
 
 - Changed: a GitHub release lists the change log entries of its version.

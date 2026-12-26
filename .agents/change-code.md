@@ -2,7 +2,7 @@
 
 1. Take or open the issue, then make a branch from `main`.
 2. A change to the public interface (`new ASC(config)`, `get`, `set`, `clear`, the config keys, the types, or what
-   ASC throws) that can break code written against it needs the explicit approval of a maintainer on the issue before
+   ASC throws) that can break code written against it needs the explicit approval of an owner on the issue before
    any code is written.
 3. Write the test first, in the file of `test/unit` that covers the part, and see it fail. The tests run ASC on the
    mocks in `test/unit/mocks.ts`, so no test waits for time to pass. Add a property to `test/unit/properties.test.ts`
@@ -16,3 +16,6 @@
    prints exactly its `// ` lines.
 8. Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:real`. Coverage stays at 100%.
 9. Open the pull request. Scope: `minor` for a new feature, `major` when existing code can break.
+10. Approve your own finished work with the label `release`, without asking anyone. A `major` change waits for an
+    owner's approval on the pull request. `.agents/release.md` says who may approve what, and that nobody merges past
+    a test.

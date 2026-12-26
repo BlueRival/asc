@@ -163,7 +163,8 @@ would refuse fails before it is released. When the format changes, change the ru
    writes them.
 
 A pull request from Dependabot needs no scope line and no change log. It counts as a revision, and its one change log
-item is `Internal:` and its title. Like every pull request, it waits for an admin's approval.
+item is `Internal:` and its title. It is approved as internal work: see
+[Who may approve a pull request](#who-may-approve-a-pull-request).
 
 ### Your right to contribute
 
@@ -171,20 +172,45 @@ By opening a pull request you certify the Developer Certificate of Origin 1.1 (h
 for every commit in it: you wrote the change, or have the right to submit it under the MIT license of ASC. You
 may add a `Signed-off-by:` line to each commit to say so explicitly; the certificate applies either way.
 
+## Who may approve a pull request
+
+Anyone may clone or fork this repository, open a pull request, and review one. Whether a pull request merges depends
+on who approves it:
+
+| Role               | Who                                                                          | May open a pull request on      | May approve                                                                            |
+| ------------------ | ---------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------- |
+| Owner or admin     | The organization's admins, who are the `maintainers` team                    | Anything                        | Anything: their own work, internal work, and work from the public or an unknown source |
+| Release manager    | Some people, and a personal AI agent directed by an owner or release manager | Anything                        | Their own work and internal work. Never work from the public or an unknown source      |
+| Internal developer | The organization's other engineers                                           | Private and public repositories | Nothing                                                                                |
+| Public developer   | Everyone else                                                                | Public repositories             | Nothing                                                                                |
+
+Internal work is the work of owners, release managers, internal developers and the AI agents they direct.
+
+- Owners and release managers approve their own finished work with the label `release`, without asking anyone. This
+  includes AI agents.
+- A pull request from Dependabot counts as internal work. Whoever approves it first checks that only versions change
+  and that each pinned commit is the one of its release.
+- A pull request from the public waits for an owner. A release manager or an AI agent reviews it and comments, and
+  never approves, labels or merges it. An AI agent often works through the GitHub account of its owner, so GitHub
+  cannot hold it to this: the agent does.
+- Nobody, in any role, merges into `main`, or into `main_v<major>`, the branch of an older major version, past a
+  required test that failed, was skipped or did not run. Only an owner approves skipping a test or an exception to
+  one, case by case.
+- The automated release tests that a merge to `main` starts are never disabled or bypassed, not even by an owner. The
+  one exception is a stuck release, or a circular dependency that cannot be solved with the test on, and an owner
+  approves that one case.
+
 ## Releases
 
 Every change reaches `main` through a pull request, and every merged pull request is a release on npm, under the tag
 `latest`.
 
-Who may merge: anyone may clone or fork this repository, open a pull request, and review one. Only an organization
-admin decides what merges into `main`, and the release bot does the merging.
+Nobody merges by hand. The release queue takes a pull request that was approved as
+[Who may approve a pull request](#who-may-approve-a-pull-request) says, and the release bot does the merging.
 
-- A pull request from anyone outside the `maintainers` team merges only after an admin approves its current head commit,
-  in person. An agent may review it and comment; it never approves it.
-- GitHub does not let an author approve their own pull request. An admin puts their own pull request in the release
-  queue with the label `release`, or by running the queue by hand.
-- The release queue admits a pull request only on one of those approvals, checked against the admin role at that
-  moment. The write role is not enough, and the bot never admits its own work.
+- The release queue checks the role of the account that approved, at that moment. Today it takes the admin role
+  only: owners have it, and so does an AI agent that works through the account of an owner. The write role is not
+  enough, and the bot never admits its own work.
 - The bot merges through a bypass that works only on pull requests: it never pushes to `main`, and it never merges
   past a failing or missing check.
 
@@ -200,11 +226,11 @@ https://github.com/BlueRival/.github-oss. `.github/pipeline.json` holds what is 
 versions of Node.js to test on, and where to publish. `.github/workflows/release.yml` names the exact commit of the
 shared workflow that asc uses.
 
-1. A pull request enters the release queue only when an admin approves its current head commit. Passing checks alone
-   never merge anything. An admin approves a pull request in one of three ways:
+1. A pull request enters the release queue only when its current head commit is approved. Passing checks alone never
+   merge anything. An approval is given in one of three ways:
    - an approving review on GitHub;
-   - the label `release`, for a pull request the admin opened, because GitHub does not let the author of a pull
-     request approve it. The label does not count on a pull request from a fork;
+   - the label `release`, which is also how the author of a pull request approves it, because GitHub does not let an
+     author review their own pull request. The label does not count on a pull request from a fork;
    - Actions, Release, Run workflow, or this command:
 
      ```sh
@@ -230,7 +256,7 @@ shared workflow that asc uses.
    turn. Two rule sets guard `main`, and `main_v<major>`, the branch of an older major version. The rule set `main`
    requires every check, so nothing reaches those branches outside the queue. The rule set `main review` requires a
    review from a code owner (`.github/CODEOWNERS`); the release bot may skip that one rule, on a pull request only,
-   because the admin's approval let the pull request into the queue. A failed check, or a push to the branch, ends the
+   because an approval let the pull request into the queue. A failed check, or a push to the branch, ends the
    turn; the pull request needs a new approval. The queue never runs code from the pull request. It cannot push to a
    fork, so for a pull request from a fork it pushes the approved commit, with its version commit, to a branch of this
    repository named `fork/` and the number of the pull request, merges a pull request from that branch, and closes the

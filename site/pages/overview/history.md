@@ -1,3 +1,7 @@
+## 3.1.13 - 2026-12-26
+
+- Internal: the release time is measured again after the move to version 0.0.7 of the shared release workflow.
+
 ## 3.1.12 - 2026-12-26
 
 - Internal: asc releases through version 0.0.7 of the shared release workflow, whose queue takes a release manager's approval for internal work.

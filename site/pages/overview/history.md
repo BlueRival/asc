@@ -1,3 +1,7 @@
+## 3.1.11 - 2026-12-26
+
+- Fixed: the description of `get()` in the types says that a key that cannot be written as JSON rejects.
+
 ## 3.1.10 - 2026-12-26
 
 - Internal: the documents say who may approve a pull request, and that nobody bypasses a test.

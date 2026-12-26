@@ -6,10 +6,10 @@
   "testsPerStatement": 0.96,
   "lintFindings": 0,
   "vulnerabilities": 0,
-  "scorecard": 9.7,
+  "scorecard": 9.8,
   "releaseMinutes": 1.8,
   "size": {
-    "bytes": 47843,
+    "bytes": 47451,
     "ceiling": 291473,
     "comparables": [
       {

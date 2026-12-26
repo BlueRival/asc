@@ -68,7 +68,8 @@ export class ASC<K, V> {
    * The value of the first layer that has the key, after each layer before it got the value.
    * A layer that throws, or whose value the validate of the config refuses, is passed over
    * as a layer that does not have the key. Resolves to undefined when nothing has the key.
-   * Rejects only when the get of the config is reached and throws, or validate refuses its
+   * Rejects when the key cannot be written as JSON, before any layer is read. Otherwise it
+   * rejects only when the get of the config is reached and throws, or validate refuses its
    * value: with what was thrown, as it was thrown.
    */
   async get(key: K): Promise<V | undefined> {

@@ -35,8 +35,9 @@ layers and origin.
    trust its layers, and the types say so (`TrustedConfig`).
 3. **The key.** It is turned into JSON text, and a key that cannot be written as JSON throws a clear error. The layers
    always get the key itself, never the text.
-4. **The release.** Only a pull request approved by a code owner enters the release queue. Every required check passes
-   before the merge, and only the release workflow publishes, with provenance.
+4. **The release.** Only a pull request approved by an owner, or for internal work by a release manager, enters the
+   release queue. Every required check passes before the merge, and only the release workflow publishes, with
+   provenance.
 
 ## Secure design principles
 

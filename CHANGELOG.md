@@ -1,5 +1,9 @@
 # Change log
 
+## 3.1.9 - 2026-12-26
+
+- Changed: the introduction of the README says exactly when a get rejects, and no longer says that every layer stays in sync with the source.
+
 ## 3.1.8 - 2026-12-26
 
 - Changed: the home page says more plainly what asc does, and when a value is not copied into a faster layer.

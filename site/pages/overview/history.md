@@ -1,3 +1,7 @@
+## 3.1.10 - 2026-12-26
+
+- Internal: the documents say who may approve a pull request, and that nobody bypasses a test.
+
 ## 3.1.9 - 2026-12-26
 
 - Changed: the introduction of the README says exactly when a get rejects, and no longer says that every layer stays in sync with the source.

@@ -208,9 +208,12 @@ Every change reaches `main` through a pull request, and every merged pull reques
 Nobody merges by hand. The release queue takes a pull request that was approved as
 [Who may approve a pull request](#who-may-approve-a-pull-request) says, and the release bot does the merging.
 
-- The release queue checks the role of the account that approved, at that moment. Today it takes the admin role
-  only: owners have it, and so does an AI agent that works through the account of an owner. The write role is not
-  enough, and the bot never admits its own work.
+- The release queue checks the role of the account that approved, at that moment. An owner has the admin role. A
+  release manager with an account of their own has the maintain role, through the team `release-managers`, and an AI
+  agent works through the account of whoever directs it. The write role is not enough, and the bot never admits its
+  own work.
+- The queue takes a release manager's approval only for internal work: a branch of this repository, which only
+  internal people can push, or a fork of someone who has the triage role or more here, which the public never has.
 - The bot merges through a bypass that works only on pull requests: it never pushes to `main`, and it never merges
   past a failing or missing check.
 

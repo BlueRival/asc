@@ -8,8 +8,8 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/BlueRival/asc/badge)](https://scorecard.dev/viewer/?uri=github.com/BlueRival/asc)
 [![Socket Badge](https://badge.socket.dev/npm/package/asc)](https://badge.socket.dev/npm/package/asc)
 
-**A multi-layer cache for slow data sources: concurrent requests share one lookup, and every layer stays in sync with
-the source.**
+**A multi-layer cache for slow data sources: concurrent requests share one lookup, and the faster layers are filled
+from the slower ones.**
 
 [Documentation and examples](https://bluerival.com/oss/asc) ·
 [Change log](https://github.com/BlueRival/asc/blob/main/CHANGELOG.md)
@@ -19,9 +19,10 @@ database or an API. It is for Node.js code, in TypeScript or JavaScript, that re
 
 - **One lookup per key:** concurrent gets of the same key share one lookup.
 - **Multiple layers:** asc reads memory, then your layers from fastest to slowest, then the source, and copies the
-  value into each faster layer.
+  value into each faster layer that has `set`.
 - **Validated:** with a `validate` function, every value is validated before asc caches or returns it.
-- **Fault tolerant:** a layer that throws is skipped. A get fails only when the source fails.
+- **Fault tolerant:** a layer that throws is treated as a cache miss. A get rejects only when the source throws, the
+  value of the source is invalid, or the key cannot be written as JSON.
 - **Typed:** the types of keys and values come from your config.
 - **No dependencies.**
 

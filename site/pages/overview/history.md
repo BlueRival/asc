@@ -1,3 +1,7 @@
+## 3.1.12 - 2026-12-26
+
+- Internal: asc releases through version 0.0.7 of the shared release workflow, whose queue takes a release manager's approval for internal work.
+
 ## 3.1.11 - 2026-12-26
 
 - Fixed: the description of `get()` in the types says that a key that cannot be written as JSON rejects.

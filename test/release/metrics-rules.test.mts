@@ -7,6 +7,7 @@ import {
   median,
   minutesBetween,
   packageSize,
+  publishStarted,
   raised,
   sizeCeiling,
   testsPerStatement,
@@ -179,6 +180,36 @@ describe('median', () => {
   it('is the mean of the two middle numbers of an even count, and 0 for none', () => {
     assert.equal(median([4, 1, 2, 9]), 3);
     assert.equal(median([]), 0);
+  });
+});
+
+const step = (name: string, started: string) => ({ name, started });
+
+describe('publishStarted', () => {
+  it('is the start of the step that publishes, when the release has a step that only publishes', () => {
+    const steps = [
+      step('Build provenance', '2026-12-26T19:33:23Z'),
+      step('Publish that package', '2026-12-26T19:33:42Z'),
+      step('npm shows the version', '2026-12-26T19:33:48Z'),
+    ];
+    assert.equal(publishStarted(steps), '2026-12-26T19:33:42Z');
+  });
+
+  it('is the start of the step that publishes and waits for npm, when the release has that one', () => {
+    const steps = [
+      step('Build provenance', '2026-12-26T19:46:53Z'),
+      step('Publish, and wait until npm shows it', '2026-12-26T19:47:11Z'),
+      step('Create the release', '2026-12-26T19:50:45Z'),
+    ];
+    assert.equal(publishStarted(steps), '2026-12-26T19:47:11Z');
+  });
+
+  it('is undefined when no step publishes, so nothing else is taken for the release', () => {
+    assert.equal(
+      publishStarted([step('Create the release', '2026-12-26T19:50:45Z')]),
+      undefined,
+    );
+    assert.equal(publishStarted([]), undefined);
   });
 });
 

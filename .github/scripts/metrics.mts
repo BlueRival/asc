@@ -23,6 +23,7 @@ import {
   median,
   minutesBetween,
   packageSize,
+  publishStarted,
   raised,
   sizeCeiling,
   testsPerStatement,
@@ -42,8 +43,9 @@ const MAX_OUTPUT = 50_000_000;
 const MAX_PACKAGE_BYTES = 10_000_000_000;
 // An odd number, so one slow release does not move the median.
 const RELEASES_MEASURED = 5;
-// The step of release.yml that sends the package to npm.
-const PUBLISH_STEP = 'Publish that package';
+// GitHub's limits: a workflow run has at most 256 jobs, and a job at most 1000 steps.
+const MAX_STEPS = 256_000;
+const MAX_STEP_NAME = 1000;
 const MIN_COMPARABLES = 2;
 const MAX_COMPARABLES = 5;
 
@@ -114,6 +116,16 @@ const releasesSchema = z
   )
   .min(1)
   .max(RELEASES_MEASURED);
+
+// The steps of a release run that started, each with its name and the time it started.
+const stepsSchema = z
+  .array(
+    z.object({
+      name: z.string().max(MAX_STEP_NAME),
+      started: z.iso.datetime({ offset: true }),
+    }),
+  )
+  .max(MAX_STEPS);
 
 const packageSchema = z.object({
   repository: z.object({
@@ -222,18 +234,31 @@ async function scorecard(repo: string): Promise<number> {
     .score;
 }
 
-// When a run of the release workflow had sent the package to npm.
-async function sentToNpm(repo: string, run: number): Promise<string> {
-  const steps = `.jobs[].steps[] | select(.name == "${PUBLISH_STEP}") | .completed_at`;
+// When a run of the release workflow started to send the package to npm.
+async function sendingStarted(repo: string, run: number): Promise<string> {
+  const fields =
+    '[.jobs[].steps[] | select(.started_at != null) | {name, started: .started_at}]';
   const path = `repos/${repo}/actions/runs/${String(run)}/jobs?per_page=100`;
-  const time = await output('gh', ['api', path, '--jq', steps]);
-  return z.iso.datetime().parse(time.trim());
+  const steps = parseWith(
+    stepsSchema,
+    JSON.parse(await output('gh', ['api', path, '--jq', fields])),
+    'GitHub answered with steps this script does not know',
+  );
+  const started = publishStarted(steps);
+  if (started === undefined) {
+    throw new Error(
+      `the release run ${String(run)} has no step that this script knows as the one that publishes to npm`,
+    );
+  }
+  return started;
 }
 
-// The minutes from the merge until the package is sent to npm, as the median of the last
-// releases that went through. The time npm then takes to show the version is left out: in the
-// 12 releases up to 3.0.39 it took 1.5 to 6.4 minutes, while the run of asc before it took 1.1
-// to 1.8 in 11 of them. asc cannot change npm's part, and it hid whether asc's own got slower.
+// The minutes from the merge until the release starts to send the package to npm, as the median
+// of the last releases that went through. The time npm then takes to show the version is left
+// out: in the 12 releases up to 3.0.39 it took 1.5 to 6.4 minutes, while the run of asc before
+// it took 1.1 to 1.8 in 11 of them. asc cannot change npm's part, and it hid whether asc's own
+// got slower. The start of the step is taken, and not its end, because the step of the shared
+// workflow also waits for npm.
 async function releaseMinutes(repo: string): Promise<number> {
   // release.yml also runs for pull requests and for main. Only a run for a version tag is a
   // release.
@@ -246,7 +271,7 @@ async function releaseMinutes(repo: string): Promise<number> {
   );
   const minutes = await Promise.all(
     releases.map(async ({ id, merged }) =>
-      minutesBetween(merged, await sentToNpm(repo, id)),
+      minutesBetween(merged, await sendingStarted(repo, id)),
     ),
   );
   return median(minutes);

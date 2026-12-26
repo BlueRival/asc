@@ -223,3 +223,23 @@ export function testsPerStatement(tests: number, statements: number): number {
 export function minutesBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 6000) / 10;
 }
+
+/** A step of a release run: its name, and when it started. */
+export interface Step {
+  readonly name: string;
+  readonly started: string;
+}
+
+// The names of the step of the shared release workflow that sends the package to npm. Until
+// 2026-12-25 a step did only that, and the next one waited for npm. Since then one step does
+// both. A workflow that names it another way is not measured, which warns: no other step is
+// taken for it.
+const PUBLISH_STEPS: ReadonlySet<string> = new Set([
+  'Publish that package',
+  'Publish, and wait until npm shows it',
+]);
+
+/** When a release started to send its package to npm. Undefined when none of its steps does. */
+export function publishStarted(steps: readonly Step[]): string | undefined {
+  return steps.find(step => PUBLISH_STEPS.has(step.name))?.started;
+}

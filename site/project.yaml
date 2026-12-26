@@ -5,8 +5,8 @@ released: true
 pronounced: ask
 categories: [running-apps, caching]
 mascot: elephant
-tag_line: asc makes your Node.js app faster, and it takes load off the systems your app depends on.
-summary: asc is a cache for Node.js. It makes your app faster, and it takes load off the systems your app depends on.
+tag_line: With asc, your Node.js app can answer repeated requests faster and make fewer calls to your database or API.
+summary: We built asc for Node.js apps that read the same data over and over. Once a value is in the cache, your app can use it again without waiting for another database query or API call.
 repository: https://github.com/BlueRival/asc
 first_released: 2012
 requirements:

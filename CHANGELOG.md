@@ -1,5 +1,9 @@
 # Change log
 
+## 3.1.8 - 2026-12-26
+
+- Changed: the home page says more plainly what asc does, and when a value is not copied into a faster layer.
+
 ## 3.1.7 - 2026-12-24
 
 - Internal: `CODEOWNERS` names the team that reviews every change by its new name.

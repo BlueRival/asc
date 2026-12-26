@@ -1,6 +1,6 @@
-## Example
+## Three Requests for the Same Price {#example}
 
-Three callers ask for the price of tea at the same time. asc loads the price once and keeps it for a minute.
+Three callers ask for the price of tea at the same time. All three get the price, but `loads` only goes up once. The cache keeps the price in memory for a minute.
 
 ```javascript Example of asc
 import ASC from 'asc';

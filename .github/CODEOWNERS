@@ -1,4 +1,4 @@
 # Every file is owned by the maintainers team, the admins of this repository. The rule set
-# "main review" requires their review, which the release queue stands in for: see README,
-# "Releases".
+# "main review" requires their review, which the release queue stands in for: see
+# CONTRIBUTING.md, "Who may approve a pull request" and "Releases".
 * @BlueRival/maintainers

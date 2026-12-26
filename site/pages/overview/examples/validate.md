@@ -1,6 +1,6 @@
-## Validated Response {#validated}
+## Replacing an Invalid Price {#validated}
 
-The cache layer holds an invalid price: text instead of a number. asc rejects it, loads the price from the source, and overwrites the invalid entry.
+The cache holds the price of tea as the string `'twelve'`. The `validate` function expects a number, so asc gets `12` from the source. Both lines print `12` because asc also replaces the string in the cache.
 
 ```javascript Example of asc with validate
 import ASC from 'asc';

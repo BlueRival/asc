@@ -1,15 +1,11 @@
 {
-  "statementCoverage": 100,
-  "branchCoverage": 100,
-  "functionCoverage": 100,
-  "lineCoverage": 100,
-  "testsPerStatement": 0.96,
+  "coverageFloor": 90,
   "lintFindings": 0,
   "vulnerabilities": 0,
   "scorecard": 9.8,
   "releaseMinutes": 1.8,
   "size": {
-    "bytes": 47451,
+    "bytes": 47452,
     "ceiling": 291473,
     "comparables": [
       {

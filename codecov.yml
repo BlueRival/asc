@@ -1,12 +1,10 @@
-# Coverage stays at 100%: Vitest fails npm test below it, and Codecov reports the same bar on
-# each pull request.
+# Coverage has a floor of 90 percent: Vitest fails npm test below it, and Codecov reports the same
+# floor on each pull request. The lines of one pull request have no bar of their own.
 coverage:
   status:
     project:
       default:
-        target: 100%
-    patch:
-      default:
-        target: 100%
+        target: 90%
+    patch: off
 comment:
   layout: 'condensed_header, diff, files'

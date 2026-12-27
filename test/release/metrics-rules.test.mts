@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import {
   compare,
+  coverageAgainstFloor,
+  describeCoverage,
   describeFinding,
   levelOf,
   median,
@@ -10,18 +12,11 @@ import {
   publishStarted,
   raised,
   sizeCeiling,
-  testsPerStatement,
-  testsUnder,
   type Values,
 } from '../../.github/scripts/metrics-rules.mts';
 
 const bars: Values = {
-  statementCoverage: 100,
-  branchCoverage: 100,
-  functionCoverage: 100,
-  lineCoverage: 100,
-  testsPerStatement: 2.32,
-  lintFindings: 0,
+  lintFindings: 3,
   vulnerabilities: 0,
   scorecard: 8.7,
   releaseMinutes: 3,
@@ -32,10 +27,10 @@ const finding = (measured: Parameters<typeof compare>[1], name: string) =>
 
 describe('compare', () => {
   it('fails a metric where higher is better when it drops', () => {
-    assert.deepEqual(finding({ branchCoverage: 98.75 }, 'branchCoverage'), {
-      name: 'branchCoverage',
-      bar: 100,
-      value: 98.75,
+    assert.deepEqual(finding({ scorecard: 8.5 }, 'scorecard'), {
+      name: 'scorecard',
+      bar: 8.7,
+      value: 8.5,
       verdict: 'worse',
       fails: true,
     });
@@ -57,7 +52,7 @@ describe('compare', () => {
 
   it('calls a lower value better where lower is better', () => {
     assert.equal(
-      finding({ testsPerStatement: 2.1 }, 'testsPerStatement')?.verdict,
+      finding({ lintFindings: 2 }, 'lintFindings')?.verdict,
       'better',
     );
   });
@@ -83,9 +78,9 @@ describe('raised', () => {
       raised(bars, {
         scorecard: 9.1,
         vulnerabilities: 2,
-        testsPerStatement: 2,
+        lintFindings: 2,
       }),
-      { ...bars, scorecard: 9.1, testsPerStatement: 2 },
+      { ...bars, scorecard: 9.1, lintFindings: 2 },
     );
   });
 });
@@ -105,60 +100,62 @@ describe('levelOf', () => {
 
 describe('describeFinding', () => {
   it('says how to move a bar that can move', () => {
-    const [better] = compare(bars, { statementCoverage: 100.5 });
+    const [better] = compare(bars, { lintFindings: 2 });
     assert.equal(
       describeFinding(better ?? assert.fail()),
-      'statementCoverage: 100.5, better than the bar of 100. Run `npm run metrics -- --write` to move the bar.',
+      'lintFindings: 2, better than the bar of 3. Run `npm run metrics -- --write` to move the bar.',
     );
   });
 
   it('names the bar of a metric that got worse, or was not measured', () => {
-    const [worse, unmeasured] = compare(bars, { statementCoverage: 99 });
+    const [worse, unmeasured] = compare(bars, { lintFindings: 4 });
     assert.equal(
       describeFinding(worse ?? assert.fail()),
-      'statementCoverage: 99, worse than the bar of 100.',
+      'lintFindings: 4, worse than the bar of 3.',
     );
     assert.equal(
       describeFinding(unmeasured ?? assert.fail()),
-      'branchCoverage: not measured. The bar is 100.',
+      'vulnerabilities: not measured. The bar is 0.',
     );
   });
 });
 
-describe('testsPerStatement and minutesBetween', () => {
-  it('round to two decimals and to one decimal', () => {
-    assert.equal(testsPerStatement(365, 157), 2.32);
+describe('coverageAgainstFloor', () => {
+  it('fails only a kind below the floor, and passes coverage that fell and is still at it', () => {
+    const fell = { statements: 100, branches: 89.9, functions: 90, lines: 95 };
+    assert.deepEqual(coverageAgainstFloor(90, fell), [
+      { kind: 'statements', floor: 90, value: 100, fails: false },
+      { kind: 'branches', floor: 90, value: 89.9, fails: true },
+      { kind: 'functions', floor: 90, value: 90, fails: false },
+      { kind: 'lines', floor: 90, value: 95, fails: false },
+    ]);
+  });
+});
+
+describe('describeCoverage', () => {
+  it('names the floor, and asks for no record of coverage above it', () => {
+    const [above, below] = coverageAgainstFloor(90, {
+      statements: 95,
+      branches: 89.9,
+      functions: 100,
+      lines: 100,
+    });
+    assert.equal(
+      describeCoverage(above ?? assert.fail()),
+      'Coverage of statements: 95, at or above the floor of 90.',
+    );
+    assert.equal(
+      describeCoverage(below ?? assert.fail()),
+      'Coverage of branches: 89.9, below the floor of 90.',
+    );
+  });
+});
+
+describe('minutesBetween', () => {
+  it('rounds to one decimal', () => {
     assert.equal(
       minutesBetween('2026-12-19T23:48:10Z', '2026-12-19T23:50:58.307Z'),
       2.8,
-    );
-  });
-});
-
-const passed = { status: 'passed' };
-
-describe('testsUnder', () => {
-  it('counts the tests of the files under the folder, and no folder that only starts the same', () => {
-    assert.equal(
-      testsUnder(
-        [
-          {
-            name: '/repo/test/unit/a.test.mts',
-            assertionResults: [passed, passed],
-          },
-          {
-            name: '/repo/test/unit/deep/b.test.mts',
-            assertionResults: [passed],
-          },
-          {
-            name: '/repo/test/unit-other/c.test.mts',
-            assertionResults: [passed],
-          },
-          { name: '/repo/test/release/d.test.mts', assertionResults: [passed] },
-        ],
-        '/repo/test/unit',
-      ),
-      3,
     );
   });
 });

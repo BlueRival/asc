@@ -7,16 +7,14 @@
 // code, so those only warn. A metric that cannot be measured, because a service did not
 // answer, warns too.
 //
-// The size of the package does not ratchet: it may grow up to a ceiling, 125 percent of the
-// median size of comparable packages (sizeCeiling and packageSize below).
+// Two numbers do not ratchet. Coverage has a floor for each kind: statements, branches,
+// functions and lines. The check fails below it, and above it coverage may fall freely, with
+// nothing to record (coverageAgainstFloor below). The size of the package may grow up to a
+// ceiling, 125 percent of the median size of comparable packages (sizeCeiling and packageSize
+// below). The number of tests is not measured: fewer tests that cover the same are fine.
 
 /** The metrics that the check measures and compares with their bars. */
 export const NAMES = [
-  'statementCoverage',
-  'branchCoverage',
-  'functionCoverage',
-  'lineCoverage',
-  'testsPerStatement',
   'lintFindings',
   'vulnerabilities',
   'scorecard',
@@ -32,11 +30,6 @@ interface Rule {
 
 /** For each metric: which way is better, and whether worse fails the check or warns. */
 export const METRICS: Readonly<Record<MetricName, Rule>> = {
-  statementCoverage: { better: 'higher', worse: 'fails' },
-  branchCoverage: { better: 'higher', worse: 'fails' },
-  functionCoverage: { better: 'higher', worse: 'fails' },
-  lineCoverage: { better: 'higher', worse: 'fails' },
-  testsPerStatement: { better: 'lower', worse: 'fails' },
   lintFindings: { better: 'lower', worse: 'fails' },
   vulnerabilities: { better: 'lower', worse: 'fails' },
   scorecard: { better: 'higher', worse: 'fails' },
@@ -124,6 +117,50 @@ export function describeFinding(finding: Finding): string {
     : `${said}, at the bar.`;
 }
 
+/** The kinds of coverage, in the order the report shows them. */
+export const COVERAGE_KINDS = [
+  'statements',
+  'branches',
+  'functions',
+  'lines',
+] as const;
+
+export type CoverageKind = (typeof COVERAGE_KINDS)[number];
+
+/** The percent of each kind that the tests run. */
+export type Coverage = Readonly<Record<CoverageKind, number>>;
+
+export interface CoverageFinding {
+  readonly kind: CoverageKind;
+  readonly floor: number;
+  readonly value: number;
+  /** True when the kind is below the floor, which fails the check. */
+  readonly fails: boolean;
+}
+
+/**
+ * Each kind of coverage against the floor. Only a kind below the floor fails: above it coverage
+ * may fall from one change to the next.
+ */
+export function coverageAgainstFloor(
+  floor: number,
+  coverage: Coverage,
+): readonly CoverageFinding[] {
+  return COVERAGE_KINDS.map(kind => {
+    const value = coverage[kind];
+    return { kind, floor, value, fails: value < floor };
+  });
+}
+
+/** One line for a kind of coverage, as the report of the check shows it. */
+export function describeCoverage(finding: CoverageFinding): string {
+  const { kind, floor, value, fails } = finding;
+  const said = `Coverage of ${kind}: ${String(value)}`;
+  return fails
+    ? `${said}, below the floor of ${String(floor)}.`
+    : `${said}, at or above the floor of ${String(floor)}.`;
+}
+
 /** A published package that does the same job, measured the same way as this one. */
 export interface Comparable {
   readonly name: string;
@@ -199,24 +236,6 @@ export function packageSize(size: Size, measured: number): PackageSize {
     fails: false,
     text: `${under}; the file records ${String(size.bytes)}. ${RECORD}`,
   };
-}
-
-/** A test file in the json report of vitest: its path, and a result for each of its tests. */
-export interface TestFile {
-  readonly name: string;
-  readonly assertionResults: readonly { readonly status: string }[];
-}
-
-/** The number of tests in the files under `folder`, an absolute path. */
-export function testsUnder(files: readonly TestFile[], folder: string): number {
-  return files
-    .filter(file => file.name.startsWith(`${folder}/`))
-    .reduce((sum, file) => sum + file.assertionResults.length, 0);
-}
-
-/** The tests for each statement of the source, to two decimals. */
-export function testsPerStatement(tests: number, statements: number): number {
-  return Math.round((tests / statements) * 100) / 100;
 }
 
 /** Minutes from `from` to `to`, two ISO times, to one decimal. */

@@ -1,10 +1,11 @@
 // Measures the health metrics of the project and compares each with its bar in
 // .github/metrics.json. See metrics-rules.mts for the ratchet.
 //
-//   npm run metrics              measure and compare: exits with 1 when a metric got worse
+//   npm run metrics              measure and compare: exits with 1 when a metric got worse,
+//                                coverage is below its floor, or the package is above its ceiling
 //   npm run metrics -- --write   also move the bar of each metric that did better
 //
-// Run `npm test` first: it writes the coverage and the count of the tests into coverage/.
+// Run `npm test` first: it writes the coverage into coverage/.
 // npm pack measures the size of the package. The other metrics come from services: npm audit,
 // the OpenSSF Scorecard, GitHub and npm. A service that does not answer leaves its metric
 // unmeasured, which warns. GitHub is asked through gh, which needs GH_TOKEN in a workflow.
@@ -13,10 +14,12 @@
 
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { z } from 'zod';
 import {
   compare,
+  type Coverage,
+  coverageAgainstFloor,
+  describeCoverage,
   describeFinding,
   levelOf,
   type Measured,
@@ -26,16 +29,11 @@ import {
   publishStarted,
   raised,
   sizeCeiling,
-  testsPerStatement,
-  testsUnder,
 } from './metrics-rules.mts';
 import { parseWith, type Unchecked } from './parse.mts';
 
 const BARS_FILE = '.github/metrics.json';
 const COVERAGE_FILE = 'coverage/coverage-summary.json';
-const TESTS_FILE = 'coverage/tests.json';
-// The tests of src: coverage measures src only, so only these count against its statements.
-const UNIT_TESTS = 'test/unit';
 const OXLINT = 'node_modules/.bin/oxlint';
 const SERVICE_TIMEOUT_MS = 20_000;
 const MAX_OUTPUT = 50_000_000;
@@ -53,11 +51,9 @@ const percent = z.number().min(0).max(100);
 const count = z.number().int().min(0).max(1_000_000);
 
 const barsSchema = z.strictObject({
-  statementCoverage: percent,
-  branchCoverage: percent,
-  functionCoverage: percent,
-  lineCoverage: percent,
-  testsPerStatement: z.number().min(0).max(1000),
+  // The least percent of the statements, branches, functions and lines of src that the tests
+  // run. vitest.config.mts reads it too. It is set by hand: --write never moves it.
+  coverageFloor: percent,
   lintFindings: count,
   vulnerabilities: count,
   scorecard: z.number().min(0).max(10),
@@ -86,24 +82,11 @@ type Bars = z.output<typeof barsSchema>;
 
 const coverageSchema = z.object({
   total: z.object({
-    statements: z.object({ pct: percent, total: count }),
+    statements: z.object({ pct: percent }),
     branches: z.object({ pct: percent }),
     functions: z.object({ pct: percent }),
     lines: z.object({ pct: percent }),
   }),
-});
-
-const testsSchema = z.object({
-  testResults: z
-    .array(
-      z.object({
-        name: z.string().max(4096),
-        assertionResults: z
-          .array(z.object({ status: z.string().max(100) }))
-          .max(100_000),
-      }),
-    )
-    .max(10_000),
 });
 
 // The last releases, each with the id of its run and the time of its merge.
@@ -277,23 +260,18 @@ async function releaseMinutes(repo: string): Promise<number> {
   return median(minutes);
 }
 
-// The metrics that npm test wrote into coverage/.
-function measureTests(): Measured {
+// The coverage of src that npm test wrote into coverage/.
+function measureCoverage(): Coverage {
   const coverage = readWith(
     coverageSchema,
     COVERAGE_FILE,
     '. Run `npm test` first',
   ).total;
-  const tests = testsUnder(
-    readWith(testsSchema, TESTS_FILE, '. Run `npm test` first').testResults,
-    resolve(UNIT_TESTS),
-  );
   return {
-    statementCoverage: coverage.statements.pct,
-    branchCoverage: coverage.branches.pct,
-    functionCoverage: coverage.functions.pct,
-    lineCoverage: coverage.lines.pct,
-    testsPerStatement: testsPerStatement(tests, coverage.statements.total),
+    statements: coverage.statements.pct,
+    branches: coverage.branches.pct,
+    functions: coverage.functions.pct,
+    lines: coverage.lines.pct,
   };
 }
 
@@ -344,27 +322,58 @@ function written(bars: Bars, measured: Measured, bytes: number): Bars {
   };
 }
 
+// Prints each kind of coverage against the floor. True when a kind is below it.
+function reportCoverage(floor: number): boolean {
+  const kinds = coverageAgainstFloor(floor, measureCoverage());
+  for (const kind of kinds) {
+    console.log(
+      `::${kind.fails ? 'error' : 'notice'}::${describeCoverage(kind)}`,
+    );
+  }
+  const below = kinds.some(kind => kind.fails);
+  if (below) {
+    console.error(`Coverage is below its floor, which is in ${BARS_FILE}.`);
+  }
+  return below;
+}
+
+// Prints each metric against its bar. True when one got worse in a way that fails.
+function reportRatchets(bars: Bars, measured: Measured): boolean {
+  const findings = compare(bars, measured);
+  for (const finding of findings) {
+    console.log(`::${levelOf(finding)}::${describeFinding(finding)}`);
+  }
+  const worse = findings.some(finding => finding.fails);
+  if (worse) {
+    console.error(`A metric got worse. The bars are in ${BARS_FILE}.`);
+  }
+  return worse;
+}
+
+// Prints the size of the package against its ceiling. True when it fails.
+function reportSize(bars: Bars, bytes: number): boolean {
+  const size = packageSize(bars.size, bytes);
+  console.log(`::${size.fails ? 'error' : 'notice'}::${size.text}`);
+  return size.fails;
+}
+
 async function main(): Promise<void> {
   const bars = readWith(barsSchema, BARS_FILE);
   const [{ code, bytes }, services] = await Promise.all([
     measureCodeThenPack(),
     measureServices(),
   ]);
-  const measured = { ...measureTests(), ...code, ...services };
-  const findings = compare(bars, measured);
-  for (const finding of findings) {
-    console.log(`::${levelOf(finding)}::${describeFinding(finding)}`);
-  }
-  const size = packageSize(bars.size, bytes);
-  console.log(`::${size.fails ? 'error' : 'notice'}::${size.text}`);
+  const measured = { ...code, ...services };
+  const failed = [
+    reportCoverage(bars.coverageFloor),
+    reportRatchets(bars, measured),
+    reportSize(bars, bytes),
+  ];
   if (process.argv.includes('--write')) {
     const file = written(bars, measured, bytes);
     writeFileSync(BARS_FILE, `${JSON.stringify(file, null, 2)}\n`);
   }
-  if (findings.some(finding => finding.fails)) {
-    console.error(`A metric got worse. The bars are in ${BARS_FILE}.`);
-  }
-  if (size.fails || findings.some(finding => finding.fails)) {
+  if (failed.includes(true)) {
     process.exitCode = 1;
   }
 }

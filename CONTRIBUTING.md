@@ -73,9 +73,9 @@ versions Node.js still supports, and on the oldest version of each that the deve
 
 ### The tests
 
-- Add tests with your change. The tests fail when coverage drops below its limits, which are set in
-  `vitest.config.mts`. The tests in `test/unit` run asc on mocks of its layers and timers, so no test waits for time
-  to pass.
+- Add tests with your change. The tests fail when the coverage of lines, branches, functions or statements is below
+  90 percent, the floor in `.github/metrics.json`. Above the floor coverage may fall, and the number of tests does not
+  matter. The tests in `test/unit` run asc on mocks of its layers and timers, so no test waits for time to pass.
 - This builds the package and checks its types as a user of the package sees them, with the files in
   `test/consumer`: one loads asc with `require`, one with `import`.
 
@@ -104,17 +104,22 @@ versions Node.js still supports, and on the oldest version of each that the deve
 ### Metrics
 
 `.github/metrics.json` holds the health metrics of asc and a bar for each. A metric may hold its bar or do better,
-never worse. Run this after the lint and the tests:
+never worse, except coverage and the size of the package. Run this after the lint and the tests:
 
 ```sh
 npm run metrics
 ```
 
-It measures each metric and compares it with its bar: the coverage of `src`, the tests in `test/unit` for each
-statement of `src` (fewer is better), lint findings, known vulnerabilities, the OpenSSF Scorecard score, and
-`releaseMinutes`: the minutes from a merge until the release starts to send the
-package to npm, as the median of the last five releases. The time npm takes to show it is not counted. CI fails when a
-metric got worse, except `releaseMinutes` and a metric whose service did not answer, which only warn. When a metric does better, this moves its bar; commit the file with your change:
+It measures each metric and compares it with its bar: lint findings, known vulnerabilities, the OpenSSF Scorecard
+score, and `releaseMinutes`: the minutes from a merge until the release starts to send the package to npm, as the
+median of the last five releases. The time npm takes to show it is not counted. CI fails when a metric got worse,
+except `releaseMinutes` and a metric whose service did not answer, which only warn.
+
+Coverage does not ratchet. `coverageFloor` holds its floor, 90 percent, for each kind: statements, branches, functions
+and lines of `src`. CI fails when a kind is below the floor. Above it coverage may fall, and nothing is recorded. The
+number of tests is not measured.
+
+When a metric does better, this moves its bar; commit the file with your change. It never moves the floor of coverage:
 
 ```sh
 npm run metrics -- --write

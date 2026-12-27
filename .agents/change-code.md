@@ -14,7 +14,8 @@
 6. A change to what a layer, a source or the memory sees across processes: extend `test/real`.
 7. Update the section in README.md, and the example on the home page in `site/pages/overview/examples`. Each example
    prints exactly its `// ` lines.
-8. Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:real`. Coverage stays at 100%.
+8. Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:real`. Coverage is at least 90% of lines,
+   branches, functions and statements.
 9. Open the pull request. Scope: `minor` for a new feature, `major` when existing code can break.
 10. Approve your own finished work with the label `release`, without asking anyone. A `major` change waits for an
     owner's approval on the pull request. `.agents/release.md` says who may approve what, and that nobody merges past

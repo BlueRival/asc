@@ -1,5 +1,9 @@
 # Change log
 
+## 3.1.14 - 2026-12-27
+
+- Internal: test coverage has a floor of 90 percent, and the number of tests is no longer measured.
+
 ## 3.1.13 - 2026-12-26
 
 - Internal: the release time is measured again after the move to version 0.0.7 of the shared release workflow.

@@ -68,8 +68,8 @@ layers and origin.
 
 ## Evidence
 
-- Tests: unit tests, property tests (`fast-check`), and real runs of the packed package. Coverage is 100% of
-  statements, branches, functions and lines, checked on every pull request.
+- Tests: unit tests, property tests (`fast-check`), and real runs of the packed package. The unit tests cover at
+  least 90% of statements, branches, functions and lines, checked on every pull request.
 - Static analysis: CodeQL for TypeScript and the workflows, SonarQube Cloud, oxlint with type-aware rules and zero
   warnings, and the type check.
 - Score: OpenSSF Scorecard, linked from the README.

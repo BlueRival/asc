@@ -531,6 +531,8 @@ See [SECURITY.md](https://github.com/BlueRival/asc/blob/main/SECURITY.md) to rep
 
 ## License
 
-Apache License 2.0. See [LICENSE](https://github.com/BlueRival/asc/blob/main/LICENSE) and
+Apache License 2.0. If you need a different license, write to oss@bluerival.com and we will discuss the details.
+
+See [LICENSE](https://github.com/BlueRival/asc/blob/main/LICENSE) and
 [NOTICE](https://github.com/BlueRival/asc/blob/main/NOTICE). Versions up to 3.1.15 keep the MIT license they were
 released under.

@@ -71,6 +71,44 @@ export const textLimit = new ASC({
 
 export const noGet = new ASC({ layers: [{ set: source }] }); // does not compile: a layer needs get
 
+// Layers that say they are a CacheLayer<string, User> and are not.
+export class WrongValue implements CacheLayer<string, User> {
+  // prettier-ignore
+  async get(key: string): Promise<number | undefined> { // does not compile: get resolves to a number, not a User
+    return await Promise.resolve(key.length);
+  }
+}
+
+export class WrongSet implements CacheLayer<string, User> {
+  async get(id: string): Promise<User | undefined> {
+    return await Promise.resolve({ id });
+  }
+
+  // prettier-ignore
+  async set(_id: string, _value: number): Promise<void> { // does not compile: set takes a User, not a number
+    await Promise.resolve();
+  }
+}
+
+export class WrongKey implements CacheLayer<string, User> {
+  // prettier-ignore
+  async get(id: number): Promise<User | undefined> { // does not compile: the key is a string, not a number
+    return await Promise.resolve({ id: String(id) });
+  }
+}
+
+export class NotAsync implements CacheLayer<string, User> {
+  // prettier-ignore
+  get(id: string): User | undefined { // does not compile: get returns a promise
+    return { id };
+  }
+}
+
+export const wrongObject: CacheLayer<string, User> = {
+  get: async id => await Promise.resolve(id), // does not compile: get resolves to a string, not a User
+  clear: 'all', // does not compile: clear is a function
+};
+
 export const notPromise = new ASC({
   get: (key: string) => key, // does not compile: get returns a Promise
 });

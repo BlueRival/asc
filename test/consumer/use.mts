@@ -24,6 +24,70 @@ declare function findUser(id: string): Promise<User | undefined>;
 // A source that gives what it read, of no type: a parsed JSON text, a row of a database.
 declare function readUser(id: string): Promise<Unchecked>;
 declare const store: CacheLayer<string, User>;
+// A Redis client, as the README uses one.
+declare const redis: {
+  get(key: string): Promise<string | null>;
+  set(key: string, text: string, mode: 'EX', seconds: number): Promise<string>;
+  del(key: string): Promise<number>;
+};
+
+// A layer written as a class, as the README shows it. The class says which layer it is, so
+// the compiler checks each method where it is written.
+class RedisUsers implements CacheLayer<string, User> {
+  async get(id: string): Promise<User | undefined> {
+    const text = await redis.get(`user:${id}`);
+    return text === null ? undefined : parseUser(JSON.parse(text));
+  }
+
+  async set(id: string, value: User): Promise<void> {
+    await redis.set(`user:${id}`, JSON.stringify(value), 'EX', 300);
+  }
+
+  async clear(id: string): Promise<void> {
+    await redis.del(`user:${id}`);
+  }
+}
+
+// One function that makes a layer for any type of value, as the README shows it. The return
+// type gives the types of the key and the value inside each method. The README returns what
+// JSON.parse gives and leaves the check to validate; this file may not hand on a value of
+// any type, so it takes the check as an argument.
+function redisLayer<V>(
+  prefix: string,
+  seconds: number,
+  parse: (value: Unchecked) => V,
+): CacheLayer<string, V> {
+  return {
+    get: async key => {
+      const text = await redis.get(`${prefix}:${key}`);
+      return text === null ? undefined : parse(JSON.parse(text));
+    },
+    set: async (key, value) => {
+      await redis.set(`${prefix}:${key}`, JSON.stringify(value), 'EX', seconds);
+    },
+    clear: async key => {
+      await redis.del(`${prefix}:${key}`);
+    },
+  };
+}
+
+// A layer that is only read has get and nothing else.
+const readOnly: CacheLayer<string, User> = { get: findUser };
+
+const withOwnLayers = new ASC({
+  layers: [new RedisUsers(), redisLayer('user', 300, parseUser), readOnly],
+  get: findUser,
+});
+const fromOwnLayers: User | undefined = await withOwnLayers.get('u1');
+
+// The same layers with validate, as the README passes them. The type of a value is named
+// for the function, and the key is given its type in the get of the config.
+const checkedOwnLayers = new ASC({
+  validate: parseUser,
+  layers: [new RedisUsers(), redisLayer<User>('user', 300, parseUser)],
+  get: async (id: string) => await readUser(id),
+});
+const fromCheckedOwnLayers: User | undefined = await checkedOwnLayers.get('u1');
 
 // Without validate: the get of the config gives the type of a value.
 const trusted = new ASC({ layers: [store], get: findUser });
@@ -112,6 +176,8 @@ console.error(
   fromNamed?.id,
   fromZod?.id,
   fromByHand?.id,
+  fromOwnLayers?.id,
+  fromCheckedOwnLayers?.id,
   key,
   users,
   handedOn,

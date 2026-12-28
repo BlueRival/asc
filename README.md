@@ -57,7 +57,7 @@ const again = await users.get('42'); // the same, from memory for the next 60 se
 The examples validate values with zod, which they import from your own application. asc does not need zod: any
 function that returns the value or throws will do. See [Validation](#validation).
 
-## Class
+## Class and interface
 
 | Name                            | What it does                                                        |
 | ------------------------------- | ------------------------------------------------------------------- |
@@ -65,6 +65,7 @@ function that returns the value or throws will do. See [Validation](#validation)
 | [`asc.get()`](#ascgetkey)       | Resolves to the value of a key, from the fastest layer that has it. |
 | [`asc.set()`](#ascsetkey-value) | Sets the value of a key in every layer.                             |
 | [`asc.clear()`](#ascclearkey)   | Clears a key in every layer.                                        |
+| [`CacheLayer`](#cache-layers)   | The interface of a cache layer, for the layers you write.           |
 
 ## Usage
 
@@ -77,8 +78,9 @@ const { ASC } = require('asc');
 ```
 
 `ASC` is the default export and a named export. The types are exported too: `CacheLayer`, `Config`, `ValidatedConfig`,
-`TrustedConfig`, `MemoryConfig` and `Validate`. `Timers` and `Cancel` are the types of the timers a test may pass to
-the constructor as its second argument.
+`TrustedConfig`, `MemoryConfig` and `Validate`. `CacheLayer` is the interface of a layer you write yourself: see
+[Cache layers](#cache-layers). `Timers` and `Cancel` are the types of the timers a test may pass to the constructor as
+its second argument.
 
 Without `validate`, asc does not validate values:
 
@@ -136,10 +138,11 @@ Creates a cache. Throws when the config is not valid, with an error that lists e
 - `get`: the source of the values, the same as a layer with only `get`, after the other layers. Required unless
   `layers` has at least one layer.
 
-A layer is an object with `get`, and optionally `set` and `clear`. Each returns a promise. A get reads the memory
-layer first, then each layer in order, then the `get` of the config. When a layer has the value, asc sets it in each
-layer before it that has `set`, the memory layer included, and resolves to it. The Redis layer above returns the
-output of `JSON.parse()` without validating it: `validate` does that before asc uses the value.
+A layer is an object with `get`, and optionally `set` and `clear`. Each returns a promise. See
+[Cache layers](#cache-layers) for how to write one. A get reads the memory layer first, then each layer in order, then
+the `get` of the config. When a layer has the value, asc sets it in each layer before it that has `set`, the memory
+layer included, and resolves to it. The Redis layer above returns the output of `JSON.parse()` without validating it:
+`validate` does that before asc uses the value.
 
 ### asc.get(key)
 
@@ -181,6 +184,109 @@ await users.clear('42');
 ```
 
 Clears the key in each layer that has `clear`, in order, the memory layer first.
+
+### Cache layers
+
+A cache layer is any object that fits `CacheLayer<K, V>`, where `K` is the type of a key and `V` the type of a value.
+asc exports the type, so you can write a layer for Redis, Memcached, a file or any other store, and TypeScript checks
+it while you write it:
+
+```ts
+interface CacheLayer<K, V> {
+  get(key: K): Promise<V | undefined>;
+  set?(key: K, value: V): Promise<void>;
+  clear?(key: K): Promise<void>;
+}
+```
+
+- `get`: resolves to the value the layer has for the key, or to `undefined` when it has none. `null` is a value, so a
+  store that answers `null` for a missing key has to turn it into `undefined`.
+- `set`, optional: keeps the value for the key. asc calls it in `set()`, and after a get found the value in a slower
+  layer. asc gives no time to live: how long a value is kept is up to the layer. asc only reads a layer without `set`.
+- `clear`, optional: removes the key. asc calls it in `clear()`. A layer without `clear` keeps its value.
+
+A layer as a class. `implements` makes TypeScript check each method against the interface:
+
+```ts
+import ASC, { type CacheLayer } from 'asc';
+import { z } from 'zod';
+
+const user = z.object({ id: z.string(), name: z.string() });
+type User = z.infer<typeof user>;
+
+class RedisUsers implements CacheLayer<string, User> {
+  async get(id: string): Promise<User | undefined> {
+    const text = await redis.get(`user:${id}`);
+    return text === null ? undefined : JSON.parse(text);
+  }
+
+  async set(id: string, user: User): Promise<void> {
+    await redis.set(`user:${id}`, JSON.stringify(user), 'EX', 300);
+  }
+
+  async clear(id: string): Promise<void> {
+    await redis.del(`user:${id}`);
+  }
+}
+
+const users = new ASC({
+  validate: value => user.parse(value),
+  layers: [new RedisUsers()],
+  get: async (id: string) => await database.findUser(id),
+});
+```
+
+A function that makes a layer for any type of value. Its return type gives `key` and `value` their types inside each
+method:
+
+```ts
+import ASC, { type CacheLayer } from 'asc';
+import { z } from 'zod';
+
+const user = z.object({ id: z.string(), name: z.string() });
+type User = z.infer<typeof user>;
+
+function redisLayer<V>(prefix: string, seconds: number): CacheLayer<string, V> {
+  return {
+    get: async key => {
+      const text = await redis.get(`${prefix}:${key}`);
+      return text === null ? undefined : JSON.parse(text);
+    },
+    set: async (key, value) => {
+      await redis.set(`${prefix}:${key}`, JSON.stringify(value), 'EX', seconds);
+    },
+    clear: async key => {
+      await redis.del(`${prefix}:${key}`);
+    },
+  };
+}
+
+const users = new ASC({
+  validate: value => user.parse(value),
+  layers: [redisLayer<User>('user', 300)],
+  get: async (id: string) => await database.findUser(id),
+});
+```
+
+What is checked, and when:
+
+- TypeScript refuses a layer whose methods use another type of key or value than the interface says, a `get` that
+  does not return a promise, and a layer without `get`.
+- TypeScript refuses a config whose layer keeps another type of key or value than the rest of the config.
+- `new ASC()` throws for a layer that has no `get` function, or whose `set` or `clear` is not a function. This also
+  holds in JavaScript, where nothing checks the types.
+- Nothing checks at run time what a layer resolves to, unless the config has `validate`. With `validate`, asc
+  validates each value a layer's `get` resolves to before it uses it. Both layers above return the output of
+  `JSON.parse()` as it is, and the `validate` of their config checks it. See [Validation](#validation).
+
+What a layer can rely on:
+
+- asc calls each method on the layer itself, so a class can use `this`.
+- The key is the one asc was given, not its JSON. See [Keys](#keys).
+- asc waits for each call of a layer and sets no time limit. A layer that never answers holds the call that waits for
+  it, so put the time limit in the layer.
+- asc passes over a layer that throws, and reports nothing. Log and count errors in the layer. See
+  [Errors](#errors).
 
 ### Concurrent get, set and clear
 

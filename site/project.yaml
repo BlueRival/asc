@@ -11,7 +11,7 @@ repository: https://github.com/BlueRival/asc
 first_released: 2012
 requirements:
   Node.js: 22.18 or newer
-license: MIT
+license: Apache-2.0
 badges:
   - text: 'Release'
     picture: https://github.com/BlueRival/asc/actions/workflows/release.yml/badge.svg

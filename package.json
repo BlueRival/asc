@@ -51,10 +51,11 @@
     "request deduplication",
     "service proxy"
   ],
-  "license": "MIT",
+  "license": "Apache-2.0",
   "files": [
     "dist",
     "LICENSE",
+    "NOTICE",
     "README.md"
   ],
   "devDependencies": {

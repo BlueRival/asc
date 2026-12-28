@@ -174,7 +174,7 @@ item is `Internal:` and its title. It is approved as internal work: see
 ### Your right to contribute
 
 By opening a pull request you certify the Developer Certificate of Origin 1.1 (https://developercertificate.org)
-for every commit in it: you wrote the change, or have the right to submit it under the MIT license of ASC. You
+for every commit in it: you wrote the change, or have the right to submit it under the Apache License 2.0 of ASC. You
 may add a `Signed-off-by:` line to each commit to say so explicitly; the certificate applies either way.
 
 ## Who may approve a pull request

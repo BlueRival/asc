@@ -41,5 +41,5 @@ lookup.
 ## How it is built and shipped
 
 `npm run build` compiles `src` into `dist`, for both `import` and `require`, with the type declarations. Only `dist`,
-`LICENSE` and `README.md` are published. The release workflow publishes from GitHub Actions with npm provenance;
+`LICENSE`, `NOTICE` and `README.md` are published. The release workflow publishes from GitHub Actions with npm provenance;
 `CONTRIBUTING.md` says how a change gets there.

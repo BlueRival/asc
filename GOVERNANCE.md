@@ -1,6 +1,6 @@
 # Governance
 
-ASC is an open-source project of BlueRival, under the MIT license. This page says who decides what, and how the project goes on if a person leaves.
+ASC is an open-source project of BlueRival, under the Apache License 2.0. This page says who decides what, and how the project goes on if a person leaves.
 
 ## Roles
 

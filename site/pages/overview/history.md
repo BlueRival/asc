@@ -1,3 +1,7 @@
+## 3.1.15 - 2026-12-28
+
+- Changed: the README says how to write your own cache layer with the exported `CacheLayer` type, and the type has doc comments that your editor shows.
+
 ## 3.1.14 - 2026-12-27
 
 - Internal: test coverage has a floor of 90 percent, and the number of tests is no longer measured.

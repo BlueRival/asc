@@ -20,12 +20,30 @@ const SETTINGS = ['validate', 'memory', 'layers', 'get'];
 const MEMORY_SETTINGS = ['disabled', 'ttl', 'maxBytes'];
 
 /**
- * One cache layer: where values are looked up and, when it has set and clear, kept. get
- * resolves to undefined when the layer does not have the key.
+ * One cache layer: where values are looked up and, when it has set and clear, kept. Write
+ * your own for Redis, Memcached, a file or any other store, and give it to ASC in the layers
+ * of the config.
+ *
+ * K is the type of a key and V the type of a value. They must be the types of the ASC that
+ * gets the layer, or the config does not compile.
+ *
+ * ASC calls each method on the layer itself and waits for its promise. It passes over a
+ * layer that throws: in a get that layer does not have the key, and a set or a clear goes on
+ * with the next layer.
  */
 export interface CacheLayer<K, V> {
+  /**
+   * Resolves to the value the layer has for the key, or to undefined when it has none. The
+   * key is the one that ASC was given, not its JSON.
+   */
   get(key: K): Promise<V | undefined>;
+  /**
+   * Keeps the value for the key. ASC calls it in set(), and after a get found the value in a
+   * slower layer. How long the value is kept is up to the layer. Without set, ASC only reads
+   * the layer.
+   */
   set?(key: K, value: V): Promise<void>;
+  /** Removes the key. ASC calls it in clear(). Without clear, the layer keeps its value. */
   clear?(key: K): Promise<void>;
 }
 

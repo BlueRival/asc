@@ -1,3 +1,7 @@
+## 3.2.1 - 2026-12-28
+
+- Changed: the README says whom to write to when you need a different license than the Apache License 2.0.
+
 ## 3.2.0 - 2026-12-28
 
 - Changed: the license is now the Apache License 2.0, which includes a patent grant. It was MIT. Versions up to 3.1.15 stay under MIT.

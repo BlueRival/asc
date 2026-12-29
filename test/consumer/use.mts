@@ -89,6 +89,41 @@ const checkedOwnLayers = new ASC({
 });
 const fromCheckedOwnLayers: User | undefined = await checkedOwnLayers.get('u1');
 
+// A validate written in place, with a layer that has set.
+const inPlace = new ASC({
+  validate: value => parseUser(value),
+  layers: [new RedisUsers()],
+  get: async (id: string) => await readUser(id),
+});
+const fromInPlace: User | undefined = await inPlace.get('u1');
+
+// A layer may take more than the cache gives it: a set for every value with an id, and keys
+// that are a string or a number. The types of the cache are named, so the layer does not
+// give the type of the key.
+class AnyRecord implements CacheLayer<string | number, User> {
+  async get(id: string | number): Promise<User | undefined> {
+    return await findUser(String(id));
+  }
+
+  async set(
+    id: string | number,
+    value: { readonly id: string },
+  ): Promise<void> {
+    await redis.set(`record:${String(id)}`, value.id, 'EX', 300);
+  }
+}
+const widerLayer = new ASC<string, User>({
+  layers: [new AnyRecord()],
+  get: findUser,
+});
+const fromWiderLayer: User | undefined = await widerLayer.get('u1');
+
+// A method of a layer can be replaced, for example to count its calls.
+const counted: CacheLayer<string, User> = new RedisUsers();
+const plainGet = counted.get;
+counted.get = async id => await plainGet(id);
+delete counted.clear;
+
 // Without validate: the get of the config gives the type of a value.
 const trusted = new ASC({ layers: [store], get: findUser });
 const fromTrusted: User | undefined = await trusted.get('u1');
@@ -178,6 +213,8 @@ console.error(
   fromByHand?.id,
   fromOwnLayers?.id,
   fromCheckedOwnLayers?.id,
+  fromInPlace?.id,
+  fromWiderLayer?.id,
   key,
   users,
   handedOn,

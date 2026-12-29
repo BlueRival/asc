@@ -15,7 +15,17 @@ declare function parseUser(value: Unchecked): User;
 declare function parseUserLater(value: Unchecked): Promise<User>;
 declare function checkUser(value: Unchecked): void;
 declare function readUser(id: string): Promise<Unchecked>;
+declare function findUser(id: string): Promise<User | undefined>;
 declare const numbers: CacheLayer<string, number>;
+
+// An Admin is a User, so a layer that only takes an Admin does not take every User.
+interface Admin extends User {
+  readonly rights: readonly string[];
+}
+
+declare const admins: CacheLayer<string, Admin>;
+declare const textKeys: CacheLayer<string, User>;
+declare const anyKey: CacheLayer<string | number, User>;
 
 const source = async (key: string): Promise<string> =>
   await Promise.resolve(key);
@@ -108,6 +118,28 @@ export const wrongObject: CacheLayer<string, User> = {
   get: async id => await Promise.resolve(id), // does not compile: get resolves to a string, not a User
   clear: 'all', // does not compile: clear is a function
 };
+
+export class NarrowSet implements CacheLayer<string, User> {
+  async get(id: string): Promise<User | undefined> {
+    return await findUser(id);
+  }
+
+  // prettier-ignore
+  async set(_id: string, value: Admin): Promise<void> { // does not compile: set takes every User, not only an Admin
+    await Promise.resolve(value.rights);
+  }
+}
+
+export const narrowKey: CacheLayer<string | number, User> = textKeys; // does not compile: the layer takes a string, not every key
+
+export const narrowNamed = new ASC<string, User>({ layers: [admins] }); // does not compile: the layer keeps an Admin, not every User
+
+export const narrowChecked = new ASC({
+  validate: value => parseUser(value),
+  layers: [admins], // does not compile: the layer keeps an Admin, not every User
+});
+
+export const fewerKeys = new ASC({ layers: [anyKey], get: findUser }); // does not compile: get takes a string, not every key of the layer
 
 export const notPromise = new ASC({
   get: (key: string) => key, // does not compile: get returns a Promise

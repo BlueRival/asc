@@ -193,9 +193,9 @@ it while you write it:
 
 ```ts
 interface CacheLayer<K, V> {
-  get(key: K): Promise<V | undefined>;
-  set?(key: K, value: V): Promise<void>;
-  clear?(key: K): Promise<void>;
+  get: (key: K) => Promise<V | undefined>;
+  set?: (key: K, value: V) => Promise<void>;
+  clear?: (key: K) => Promise<void>;
 }
 ```
 
@@ -272,7 +272,13 @@ What is checked, and when:
 
 - TypeScript refuses a layer whose methods use another type of key or value than the interface says, a `get` that
   does not return a promise, and a layer without `get`.
-- TypeScript refuses a config whose layer keeps another type of key or value than the rest of the config.
+- TypeScript refuses a layer that takes only some of the keys or values. In a cache of `User`, a `set` that takes
+  only an `Admin` does not fit, even though each `Admin` is a `User`: asc gives the layer every `User`.
+- TypeScript refuses a config whose layer keeps another type of key or value than the rest of the config, or only
+  some of its values: a `CacheLayer<string, Admin>` does not fit a cache of `User`.
+- The layers give the type of a key. When a layer takes more keys than the `get` of the config, name the types of the
+  cache: `new ASC<string, User>({ layers, get })`. Without the names, TypeScript refuses that `get`.
+- In a cache whose values have the type `unknown`, TypeScript does not check that a layer takes every value.
 - `new ASC()` throws for a layer that has no `get` function, or whose `set` or `clear` is not a function. This also
   holds in JavaScript, where nothing checks the types.
 - Nothing checks at run time what a layer resolves to, unless the config has `validate`. With `validate`, asc

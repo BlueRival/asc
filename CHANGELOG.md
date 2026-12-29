@@ -1,5 +1,12 @@
 # Change log
 
+## 3.2.2 - 2026-12-29
+
+- Fixed: TypeScript now refuses a cache layer whose `set` or `clear` takes only some of the keys or values of the cache, for example a `set` that takes an `Admin` in a cache of `User`. It compiled before.
+- Fixed: TypeScript now refuses a layer of a narrower value type in a config, for example a `CacheLayer<string, Admin>` in a cache of `User`. It compiled before.
+- Fixed: when a layer takes more keys than the `get` of the config, TypeScript now refuses that `get`, because the layers give the type of a key. Name the types of the cache to keep such a layer: `new ASC<string, User>({ layers, get })`. Before, it compiled and `cache.get()` took keys that the `get` of the config does not.
+- Code that used the interface as the README describes it compiles as before.
+
 ## 3.2.1 - 2026-12-28
 
 - Changed: the README says whom to write to when you need a different license than the Apache License 2.0.

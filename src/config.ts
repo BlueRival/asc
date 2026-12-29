@@ -25,7 +25,8 @@ const MEMORY_SETTINGS = ['disabled', 'ttl', 'maxBytes'];
  * of the config.
  *
  * K is the type of a key and V the type of a value. They must be the types of the ASC that
- * gets the layer, or the config does not compile.
+ * gets the layer, or the config does not compile. Each member takes every key and every
+ * value of those types: a set that takes only some of them does not fit.
  *
  * ASC calls each method on the layer itself and waits for its promise. It passes over a
  * layer that throws: in a get that layer does not have the key, and a set or a clear goes on
@@ -36,15 +37,15 @@ export interface CacheLayer<K, V> {
    * Resolves to the value the layer has for the key, or to undefined when it has none. The
    * key is the one that ASC was given, not its JSON.
    */
-  get(key: K): Promise<V | undefined>;
+  get: (key: K) => Promise<V | undefined>;
   /**
    * Keeps the value for the key. ASC calls it in set(), and after a get found the value in a
    * slower layer. How long the value is kept is up to the layer. Without set, ASC only reads
    * the layer.
    */
-  set?(key: K, value: V): Promise<void>;
+  set?: (key: K, value: V) => Promise<void>;
   /** Removes the key. ASC calls it in clear(). Without clear, the layer keeps its value. */
-  clear?(key: K): Promise<void>;
+  clear?: (key: K) => Promise<void>;
 }
 
 /** The memory layer of ASC, which comes before the layers of the config. */
@@ -70,11 +71,27 @@ type Returns<V> = 0 extends 1 & V
       ? 'validate returns the value or throws, never undefined'
       : Unchecked;
 
+// A layer as the compiler takes it while it does not know the type of a value yet. Its
+// members are methods, which the compiler compares less strictly than those of CacheLayer.
+interface AnyValueLayer<K, V> {
+  get(key: K): Promise<V | undefined>;
+  set?(key: K, value: V): Promise<void>;
+  clear?(key: K): Promise<void>;
+}
+
+// A layer of a config. The compiler first looks at a config before a validate or a get
+// written in place has given the type of a value, and takes a value of any type for it. A
+// strict check at that moment would refuse every layer with set, so the strict check comes
+// once the type is known. A cache whose values are of any type keeps the less strict one.
+type ConfigLayer<K, V> = Unchecked extends V
+  ? AnyValueLayer<K, V>
+  : Readonly<CacheLayer<K, V>>;
+
 // The settings that a config has with and without validate. A layer never gives the type of
 // a value: it has to fit the type that validate, or the get of the config, gives.
 interface SharedConfig<K, V> {
   readonly memory?: MemoryConfig;
-  readonly layers?: readonly CacheLayer<K, NoInfer<V>>[];
+  readonly layers?: readonly ConfigLayer<K, NoInfer<V>>[];
 }
 
 /**

@@ -113,7 +113,7 @@ export class ASC<K, V> {
   // this write, so a lookup that runs at any moment of it fills no layer: see #mayFill.
   async #write(
     id: string,
-    call: (layer: CacheLayer<K, V>) => Promise<void>,
+    call: (layer: Readonly<CacheLayer<K, V>>) => Promise<void>,
   ): Promise<void> {
     this.#pending.delete(id);
     this.#writing.set(id, this.#writes(id) + 1);
@@ -185,7 +185,10 @@ export class ASC<K, V> {
   // What a layer has for the key. A layer that throws does not have it: what a layer does
   // about its own errors is the business of the layer. The get of the config is the origin
   // of the values, so what it throws ends the get, as it was thrown.
-  async #ask(layer: CacheLayer<K, V>, key: K): Promise<V | undefined> {
+  async #ask(
+    layer: Readonly<CacheLayer<K, V>>,
+    key: K,
+  ): Promise<V | undefined> {
     if (layer === this.#origin) {
       return await layer.get(key);
     }
@@ -199,8 +202,8 @@ export class ASC<K, V> {
   // Calls the method on each layer in order. A layer that throws is passed over: its error
   // is the business of the layer, and the layers after it still get the call.
   async #each(
-    layers: readonly CacheLayer<K, V>[],
-    call: (layer: CacheLayer<K, V>) => Promise<void>,
+    layers: readonly Readonly<CacheLayer<K, V>>[],
+    call: (layer: Readonly<CacheLayer<K, V>>) => Promise<void>,
   ): Promise<void> {
     for (const layer of layers) {
       try {

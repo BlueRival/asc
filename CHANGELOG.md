@@ -1,5 +1,9 @@
 # Change log
 
+## 3.2.3 - 2026-12-30
+
+- Internal: Bump BlueRival/.github-oss/.github/workflows/oss.yml from 0.0.7 to 0.0.8
+
 ## 3.2.2 - 2026-12-29
 
 - Fixed: TypeScript now refuses a cache layer whose `set` or `clear` takes only some of the keys or values of the cache, for example a `set` that takes an `Admin` in a cache of `User`. It compiled before.

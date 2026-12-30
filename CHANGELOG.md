@@ -1,5 +1,9 @@
 # Change log
 
+## 3.2.5 - 2026-12-30
+
+- Internal: Bump oxlint from 1.98.0 to 1.99.0
+
 ## 3.2.4 - 2026-12-30
 
 - Internal: Bump marked from 18.4.2 to 18.4.4

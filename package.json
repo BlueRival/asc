@@ -63,7 +63,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "fast-check": "5.0.1",
     "husky": "9.1.7",
-    "marked": "18.4.2",
+    "marked": "18.4.4",
     "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.1.2000",
     "prettier": "3.10.3",

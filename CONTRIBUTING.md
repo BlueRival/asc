@@ -160,6 +160,9 @@ would refuse fails before it is released. When the format changes, change the ru
 
    A revision is a fix, or a change users do not notice: 3.1.4 becomes 3.1.5. A minor change is a new feature that
    keeps existing code working: 3.1.4 becomes 3.2.0. A major change can break existing code: 3.1.4 becomes 4.0.0.
+   What counts is the specification: a change of what asc is documented to take, return or do is major when code
+   written to it can break. A check that refuses code which never met the specification is a fix, so a revision, and
+   its change log names what is now refused.
 
 3. The description has a section named Change log: a list with one item for each thing a user of asc would notice. A
    change with nothing for users has one item that starts with `Internal:`. A description without the section, or

@@ -1,5 +1,9 @@
 # Change log
 
+## 3.2.6 - 2026-12-30
+
+- Contributors: `CONTRIBUTING.md` says that a major change is a change of the specification, and that a stricter check of the same specification is a revision.
+
 ## 3.2.5 - 2026-12-30
 
 - Internal: Bump oxlint from 1.98.0 to 1.99.0

@@ -53,6 +53,6 @@ jobs:
       id-token: write
       attestations: write
       security-events: write
-    uses: BlueRival/.github-oss/.github/workflows/oss.yml@7b88f48f061adbf1ab5ce5eba029d0687b282487 # v0.0.7
+    uses: BlueRival/.github-oss/.github/workflows/oss.yml@f25f79521016ced2ce513583797b4ca6d99387a7 # v0.0.8
     secrets:
       RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}

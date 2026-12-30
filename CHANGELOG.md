@@ -1,5 +1,9 @@
 # Change log
 
+## 3.2.4 - 2026-12-30
+
+- Internal: Bump marked from 18.4.2 to 18.4.4
+
 ## 3.2.3 - 2026-12-30
 
 - Internal: Bump BlueRival/.github-oss/.github/workflows/oss.yml from 0.0.7 to 0.0.8

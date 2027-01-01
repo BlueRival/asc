@@ -1,5 +1,9 @@
 # Change log
 
+## 3.2.7 - 2027-01-01
+
+- SECURITY.md says that version 0 is strictly for non-production use, and that all our software is used at your own risk and has no warranty.
+
 ## 3.2.6 - 2026-12-30
 
 - Contributors: `CONTRIBUTING.md` says that a major change is a change of the specification, and that a stricter check of the same specification is a revision.
